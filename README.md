@@ -30,6 +30,10 @@ Wymagania: Windows 10/11 x64 i [.NET 10 Desktop Runtime](https://dotnet.microsof
 
 ![Dock w spoczynku](docs/dock-idle.png)
 
+Okno ustawień w stylu macOS (podąża za jasnym lub ciemnym motywem Windows):
+
+![Okno ustawień](docs/settings.png)
+
 Ikony pogody (dzień i noc):
 
 ![Ikony pogody](docs/weather.png)
