@@ -1,0 +1,157 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace NovaDockSetup;
+
+// Per-user installer: no admin needed. Installs to %LOCALAPPDATA%\Programs\NovaDock,
+// adds Start menu (and optional desktop) shortcut, an "Apps" uninstall entry and the autostart task.
+// Settings in %APPDATA%\NovaDock are never touched, also not by the uninstaller.
+// Flags: --silent (install with defaults, no window), --uninstall [--silent].
+static class Program
+{
+    const string Name = "NovaDock";
+    const string Version = "1.0.0";
+    const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\NovaDock";
+    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
+    static readonly string Exe = Path.Combine(Dir, "NovaDock.exe");
+    static readonly string StartLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "NovaDock.lnk");
+    static readonly string DeskLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NovaDock.lnk");
+    static readonly string Log = Path.Combine(Path.GetTempPath(), "NovaDockSetup.log");
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        bool silent = args.Contains("--silent"), uninstall = args.Contains("--uninstall");
+        ApplicationConfiguration.Initialize();
+        try
+        {
+            if (uninstall)
+            {
+                if (!silent && MessageBox.Show("Odinstalować NovaDock?\n\nTwoje ustawienia i motywy zostaną zachowane.", "NovaDock",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
+                Uninstall();
+                if (!silent) MessageBox.Show("NovaDock został odinstalowany.", "NovaDock");
+                return 0;
+            }
+            if (silent) { Install(desktop: true, autostart: true, launch: true, _ => { }); return 0; }
+            Application.Run(new SetupForm());
+            return 0;
+        }
+        catch (Exception e)
+        {
+            File.AppendAllText(Log, $"{DateTime.Now:s} {e}\n");
+            if (!silent) MessageBox.Show("Błąd: " + e.Message, "NovaDock", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 2;
+        }
+    }
+
+    internal static void Install(bool desktop, bool autostart, bool launch, Action<string> status)
+    {
+        status("Zamykanie działającego NovaDock…");
+        StopDock();
+        status("Kopiowanie plików…");
+        Directory.CreateDirectory(Dir);
+        using (var s = typeof(Program).Assembly.GetManifestResourceStream("payload.zip"))
+        using (var zip = new ZipArchive(s))
+            foreach (var e in zip.Entries)
+            {
+                var target = Path.GetFullPath(Path.Combine(Dir, e.FullName));
+                if (!target.StartsWith(Dir, StringComparison.OrdinalIgnoreCase)) continue;
+                if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(target); continue; }
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                e.ExtractToFile(target, true);
+            }
+        File.Copy(Environment.ProcessPath, Path.Combine(Dir, "uninstall.exe"), true);
+
+        status("Tworzenie skrótów…");
+        Shortcut(StartLnk);
+        if (desktop) Shortcut(DeskLnk); else File.Delete(DeskLnk);
+
+        status("Rejestracja w Aplikacjach…");
+        using (var k = Registry.CurrentUser.CreateSubKey(UninstKey))
+        {
+            k.SetValue("DisplayName", Name);
+            k.SetValue("DisplayVersion", Version);
+            k.SetValue("Publisher", "NovaDock");
+            k.SetValue("DisplayIcon", Exe);
+            k.SetValue("InstallLocation", Dir);
+            k.SetValue("UninstallString", $"\"{Path.Combine(Dir, "uninstall.exe")}\" --uninstall");
+            k.SetValue("QuietUninstallString", $"\"{Path.Combine(Dir, "uninstall.exe")}\" --uninstall --silent");
+            k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            k.SetValue("EstimatedSize", (int)(DirSize(Dir) / 1024), RegistryValueKind.DWord);
+        }
+
+        status("Autostart…");
+        Run(Exe, autostart ? "--autostart on" : "--autostart off");
+
+        if (launch) { status("Uruchamianie…"); Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, WorkingDirectory = Dir }); }
+        status("Gotowe.");
+    }
+
+    static void Uninstall()
+    {
+        StopDock();
+        if (File.Exists(Exe)) Run(Exe, "--autostart off");
+        File.Delete(StartLnk);
+        File.Delete(DeskLnk);
+        Registry.CurrentUser.DeleteSubKeyTree(UninstKey, false);
+        // The running uninstall.exe sits in Dir: delete the folder from a cmd that waits for us to exit.
+        Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"{Dir}\"")
+            { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+    }
+
+    static void StopDock()
+    {
+        foreach (var p in Process.GetProcessesByName("NovaDock"))
+            try { p.Kill(); p.WaitForExit(5000); } catch { }
+    }
+
+    static void Shortcut(string lnk)
+    {
+        dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        dynamic l = sh.CreateShortcut(lnk);
+        l.TargetPath = Exe; l.WorkingDirectory = Dir; l.IconLocation = Exe + ",0"; l.Description = "NovaDock";
+        l.Save();
+    }
+
+    static void Run(string exe, string args)
+    {
+        using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Dir });
+        p.WaitForExit(15000);
+    }
+
+    static long DirSize(string d) => new DirectoryInfo(d).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+}
+
+class SetupForm : Form
+{
+    public SetupForm()
+    {
+        Text = "Instalator NovaDock"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 10);
+        ClientSize = new Size(460, 270); BackColor = Color.White;
+        var title = new Label { Text = "NovaDock 1.0", Font = new Font("Segoe UI", 16, FontStyle.Bold), Location = new Point(24, 18), AutoSize = true };
+        var info = new Label { Text = "Instalacja dla bieżącego użytkownika (bez uprawnień administratora).\nTwoje ustawienia i motywy zostaną zachowane.",
+            Location = new Point(26, 58), Size = new Size(420, 44), ForeColor = Color.DimGray };
+        var desk = new CheckBox { Text = "Skrót na pulpicie", Checked = true, Location = new Point(28, 110), AutoSize = true };
+        var auto = new CheckBox { Text = "Uruchamiaj razem z Windows", Checked = true, Location = new Point(28, 138), AutoSize = true };
+        var run = new CheckBox { Text = "Uruchom NovaDock po instalacji", Checked = true, Location = new Point(28, 166), AutoSize = true };
+        var status = new Label { Location = new Point(26, 222), Size = new Size(260, 24), ForeColor = Color.DimGray };
+        var go = new Button { Text = "Zainstaluj", Location = new Point(340, 216), Size = new Size(96, 34) };
+        go.Click += (_, _) =>
+        {
+            go.Enabled = desk.Enabled = auto.Enabled = run.Enabled = false;
+            try
+            {
+                Program.Install(desk.Checked, auto.Checked, run.Checked, s => { status.Text = s; status.Refresh(); });
+                go.Text = "Zamknij"; go.Enabled = true; go.Click += (_, _) => Close();
+            }
+            catch (Exception e) { status.Text = "Błąd: " + e.Message; go.Enabled = true; }
+        };
+        Controls.AddRange([title, info, desk, auto, run, status, go]);
+        AcceptButton = go;
+    }
+}
