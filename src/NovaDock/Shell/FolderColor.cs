@@ -37,8 +37,10 @@ static class FolderColor
         try
         {
             var d = new DirectoryInfo(path); var at = d.LastWriteTimeUtc;
-            if (key != null) { File.WriteAllText(path + Stream, key); d.Attributes |= FileAttributes.ReadOnly; }
-            else { if (File.Exists(path + Stream)) { File.Delete(path + Stream); if (!File.Exists(Path.Combine(path, "desktop.ini"))) d.Attributes &= ~FileAttributes.ReadOnly; } }
+            bool had = File.Exists(path + Stream); if (key == null && !had) return null; var was = d.Attributes;
+            if ((was & FileAttributes.ReadOnly) != 0) d.Attributes = was & ~FileAttributes.ReadOnly; // the mark also refuses changes of the stream, so the second colour would fail
+            try { if (key != null) File.WriteAllText(path + Stream, key); else File.Delete(path + Stream); } catch { d.Attributes = was; throw; }
+            if (key != null || File.Exists(Path.Combine(path, "desktop.ini"))) d.Attributes |= FileAttributes.ReadOnly;
             try { d.LastWriteTimeUtc = at; } catch { } // a colour is not a change of the content
             return null;
         }
@@ -47,14 +49,16 @@ static class FolderColor
     }
 }
 
-/// <summary>A row of coloured dots in a menu, like the tags of the Finder.</summary>
-sealed class SwatchRow : Separator
+/// <summary>A row of coloured dots in a menu, like the tags of the Finder. A menu item, not a separator: separators are switched off and get no mouse at all.</summary>
+sealed class SwatchRow : MenuItem
 {
     readonly string now; readonly Action<string> pick; readonly Brush ink; int over = -1; const double Step = 25, Left0 = 20, H = 34;
-    public SwatchRow(string now, Brush ink, Action<string> pick) { this.now = now; this.pick = pick; this.ink = ink; Style = null; Template = null; IsHitTestVisible = true; Focusable = false; Cursor = Cursors.Hand; }
+    public SwatchRow(string now, Brush ink, Action<string> pick) { this.now = now; this.pick = pick; this.ink = ink; Style = null; Template = null; StaysOpenOnClick = true; System.Windows.Automation.AutomationProperties.SetName(this, "Kolor folderu"); Focusable = false; Cursor = Cursors.Hand; }
     protected override Size MeasureOverride(Size s) => new(Left0 * 2 + Step * (FolderColor.All.Length - 1), H);
     int At(Point p) { int i = (int)Math.Round((p.X - Left0) / Step); return i >= 0 && i < FolderColor.All.Length && p.X >= 4 ? i : -1; }
     protected override void OnMouseMove(MouseEventArgs e) { int i = At(e.GetPosition(this)); if (i == over) return; over = i; ToolTip = i < 0 ? null : FolderColor.All[i].name; InvalidateVisual(); }
+    protected override void OnMouseEnter(MouseEventArgs e) { }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) => e.Handled = true;
     protected override void OnMouseLeave(MouseEventArgs e) { over = -1; InvalidateVisual(); }
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { int i = At(e.GetPosition(this)); e.Handled = true; if (i < 0) return; for (DependencyObject o = this; o != null; o = LogicalTreeHelper.GetParent(o) ?? VisualTreeHelper.GetParent(o)) if (o is ContextMenu m) { m.IsOpen = false; break; } pick(FolderColor.All[i].key); }
     protected override void OnRender(DrawingContext dc)

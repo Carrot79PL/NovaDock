@@ -10,7 +10,7 @@
     <AssemblyName>NovaDock</AssemblyName>
     <RootNamespace>NovaDock</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.3.4</Version>
+    <Version>1.3.5</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ServerGarbageCollection>false</ServerGarbageCollection>

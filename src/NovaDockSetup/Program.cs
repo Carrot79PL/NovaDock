@@ -12,7 +12,7 @@ namespace NovaDockSetup;
 static class Program
 {
     const string Name = "NovaDock";
-    const string Version = "1.3.4";
+    const string Version = "1.3.5";
     const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\NovaDock";
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
     static readonly string Exe = Path.Combine(Dir, "NovaDock.exe");
