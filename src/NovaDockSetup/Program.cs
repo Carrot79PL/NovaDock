@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO.Compression;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -12,7 +12,7 @@ namespace NovaDockSetup;
 static class Program
 {
     const string Name = "NovaDock";
-    const string Version = "1.0.0";
+    const string Version = "1.3.4";
     const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\NovaDock";
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
     static readonly string Exe = Path.Combine(Dir, "NovaDock.exe");
@@ -59,7 +59,7 @@ static class Program
             {
                 var target = Path.GetFullPath(Path.Combine(Dir, e.FullName));
                 if (!target.StartsWith(Dir, StringComparison.OrdinalIgnoreCase)) continue;
-                if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(target); continue; }
+                if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) { Directory.CreateDirectory(target); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                 e.ExtractToFile(target, true);
             }
@@ -94,7 +94,8 @@ static class Program
     static void Uninstall()
     {
         StopDock();
-        if (File.Exists(Exe)) Run(Exe, "--autostart off");
+        if (File.Exists(Exe)) { Run(Exe, "--autostart off"); Run(Exe, "--shell-restore"); }
+        if (File.Exists(Exe) && File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "NovaDock", "fonts-before.json"))) try { using var f = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Exe, "--system-font off") { UseShellExecute = true, Verb = "runas" }); f?.WaitForExit(30000); } catch { } // the typeface of Windows back
         File.Delete(StartLnk);
         File.Delete(DeskLnk);
         Registry.CurrentUser.DeleteSubKeyTree(UninstKey, false);
@@ -105,8 +106,13 @@ static class Program
 
     static void StopDock()
     {
-        foreach (var p in Process.GetProcessesByName("NovaDock"))
-            try { p.Kill(); p.WaitForExit(5000); } catch { }
+        // the dock restarts its second process (island, desktop) when that one dies first: go round until none is left
+        for (int i = 0; i < 5; i++)
+        {
+            var all = Process.GetProcessesByName("NovaDock");
+            if (all.Length == 0) return;
+            foreach (var p in all) try { p.Kill(); p.WaitForExit(5000); } catch { }
+        }
     }
 
     static void Shortcut(string lnk)
@@ -133,7 +139,7 @@ class SetupForm : Form
         Text = "Instalator NovaDock"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 10);
         ClientSize = new Size(460, 270); BackColor = Color.White;
-        var title = new Label { Text = "NovaDock 1.0", Font = new Font("Segoe UI", 16, FontStyle.Bold), Location = new Point(24, 18), AutoSize = true };
+        var title = new Label { Text = "NovaDock 1.2", Font = new Font("Segoe UI", 16, FontStyle.Bold), Location = new Point(24, 18), AutoSize = true };
         var info = new Label { Text = "Instalacja dla bieżącego użytkownika (bez uprawnień administratora).\nTwoje ustawienia i motywy zostaną zachowane.",
             Location = new Point(26, 58), Size = new Size(420, 44), ForeColor = Color.DimGray };
         var desk = new CheckBox { Text = "Skrót na pulpicie", Checked = true, Location = new Point(28, 110), AutoSize = true };

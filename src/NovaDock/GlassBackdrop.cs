@@ -75,6 +75,8 @@ public class GlassBackdrop : Window
     }
 
     public IntPtr Handle => hwnd;
+    /// <summary>Forget the last place, so the next Place() also restores the z-order.</summary>
+    public void Reset() => lastRect = Rect.Empty;
 
     void SetAccent(int state)
     {

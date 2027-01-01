@@ -1,0 +1,95 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace NovaDock;
+
+/// <summary>Programs that are open but have no icon of their own in the dock: shown after the pinned ones, as in macOS. They are tiles without an entry in the settings.</summary>
+public partial class DockWindow
+{
+    List<OpenApps.Win_> opens = new(); readonly List<string> order = new(); readonly Dictionary<string, Slot> temps = new(StringComparer.OrdinalIgnoreCase); static readonly Dictionary<string, string> links = new(StringComparer.OrdinalIgnoreCase);
+    readonly Slot line = new() { Item = new DockItem { Label = "Separator", Widget = "Separator" }, Temp = true }; DispatcherTimer openTimer; SN.WinEventProc openCb; IntPtr openHook, openHook2, openHook3; readonly HashSet<IntPtr> known = new();
+
+    void InitOpen()
+    {
+        openTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => { openTimer.Stop(); RefreshOpen(); }, Dispatcher); openTimer.Stop();
+        Genie.RestoreAll(); if (IsMain) { Genie.Quiet(Motion); if (Motion) Genie.Warm(); var keep = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => { if (Motion) Genie.Quiet(true); }, Dispatcher); Closed += (_, _) => keep.Stop(); /* someone else, or the settings of Windows, may switch it on again: then both movements would be seen */ Closed += (_, _) => Genie.Quiet(false); } foreach (var w in OpenApps.All()) known.Add(w.Handle);
+        openCb = (_, ev, h, obj, child, _, _) => { if (obj == 0 && child == 0 && h != IntPtr.Zero) Moves(ev, h); if (obj == 0 && child == 0 && h != IntPtr.Zero && !openTimer.IsEnabled && Win.GetWindow(h, 4) == IntPtr.Zero) openTimer.Start(); };
+        openHook = SN.SetWinEventHook(0x8001, 0x8003, IntPtr.Zero, openCb, 0, 0, 2); openHook2 = SN.SetWinEventHook(3, 3, IntPtr.Zero, openCb, 0, 0, 2); openHook3 = SN.SetWinEventHook(0x16, 0x16, IntPtr.Zero, openCb, 0, 0, 2); // destroyed, shown, hidden; in front
+        Closed += (_, _) => { SN.UnhookWinEvent(openHook); SN.UnhookWinEvent(openHook2); SN.UnhookWinEvent(openHook3); }; RefreshOpen();
+    }
+
+    /// <summary>What a pinned icon stands for, in the words of OpenApps; null: not a program.</summary>
+    static string KeyOf(DockItem it)
+    {
+        if (!string.IsNullOrEmpty(it.Widget)) return null; var p = IconLoader.Expand(it.Path); if (p.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)) return "app:" + p[17..];
+        if (p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) { if (!links.TryGetValue(p, out var t)) { try { dynamic ws = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); t = (string)ws.CreateShortcut(p).TargetPath; } catch { t = ""; } links[p] = t; } p = t; }
+        return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p : null;
+    }
+    static bool Explorer(string k) => k != null && Path.GetFileName(k).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase);
+    static bool Same(string key, OpenApps.Win_ w) => key != null && (key.Equals(w.Key, StringComparison.OrdinalIgnoreCase) || key.Equals(w.Id, StringComparison.OrdinalIgnoreCase) || w.Key == OpenApps.Files && Explorer(key) || !key.StartsWith("app:") && key.Equals(w.Path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The open windows behind an icon.</summary>
+    List<OpenApps.Win_> WindowsOf(Slot s)
+    {
+        var all = OpenApps.All(); if (s.Temp) return all.Where(w => w.Key.Equals(s.State as string, StringComparison.OrdinalIgnoreCase)).ToList();
+        var k = KeyOf(s.Item); if (k == null) return new(); var r = all.Where(w => Same(k, w)).ToList(); return r.Where(w => !view.Slots.Any(o => o != s && !o.Temp && w.Id != null && w.Id.Equals(KeyOf(o.Item), StringComparison.OrdinalIgnoreCase))).ToList(); // a web app with an icon of its own does not belong to the browser
+    }
+
+    public void RefreshOpen()
+    {
+        if (!IsLoaded && order.Count > 0) return; opens = OpenApps.All(); var keys = view.Slots.Where(s => !s.Temp).Select(s => KeyOf(s.Item)).Where(k => k != null).ToList();
+        var mine = Cfg.ShowOpen && IsMain ? opens.Where(w => !keys.Any(k => Same(k, w))).GroupBy(w => w.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase) : new();
+        bool ch = false; foreach (var k in order.Where(k => !mine.ContainsKey(k)).ToList()) { order.Remove(k); temps.Remove(k); ch = true; }
+        foreach (var (k, w) in mine) { if (temps.ContainsKey(k)) continue; var it = new DockItem { Label = k == OpenApps.Files ? "Nova Files" : k.StartsWith("app:") && Path.GetFileName(w.Path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? w.Title : OpenApps.NameOf(w.Path), Path = k == OpenApps.Files ? "explorer.exe" : k.StartsWith("app:") ? @"shell:AppsFolder\" + k[4..] : w.Path }; ImageSource img = null; try { img = IconLoader.Load(it); } catch { } temps[k] = new Slot { Item = it, Temp = true, State = k, Image = img }; order.Add(k); ch = true; }
+        var on = new HashSet<Slot>(view.Slots.Where(s => !s.Temp && KeyOf(s.Item) is { } k && (Explorer(k) || k.StartsWith("app:")) && opens.Any(w => Same(k, w)))); if (!on.SetEquals(lit)) { lit = on; view.InvalidateVisual(); }
+        if (ch) { PlaceTemps(); if (Len_() != lastPositionedCount) { lastPositionedCount = Len_(); PositionWindow(); } view.Kick(); view.InvalidateVisual(); }
+    }
+    HashSet<Slot> lit = new();
+
+    void PlaceTemps()
+    {
+        view.Slots.RemoveAll(s => s.Temp); if (order.Count == 0) return; int at = view.Slots.Count; if (at > 0 && view.Slots[at - 1].Item.Path == RecycleBin) at--;
+        var add = order.Select(k => temps[k]).ToList(); if (at > 0 && !DockView.IsGap(view.Slots[at - 1])) add.Insert(0, line); view.Slots.InsertRange(at, add);
+    }
+    int ItemAt(int slot) => view.Slots.Take(slot).Count(s => !s.Temp);
+    /// <summary>Length of the window in icons: grows in steps, so that it does not move with every program.</summary>
+    int Len_() => Cfg.Items.Count + (order.Count == 0 ? 0 : (order.Count + 1 + 3) / 4 * 4);
+
+    // ---------- movements of windows ----------
+    static bool Motion => ShellHost.Cfg?.Motion == true;
+    IntPtr Me => new System.Windows.Interop.WindowInteropHelper(this).Handle;
+    /// <summary>The icon a window belongs to, in pixels; the middle of the dock when it has none.</summary>
+    System.Drawing.Rectangle IconOf(OpenApps.Win_ w)
+    {
+        var s = w == null ? null : view.Slots.FirstOrDefault(x => x != line && (x.Temp ? w.Key.Equals(x.State as string, StringComparison.OrdinalIgnoreCase) : Same(KeyOf(x.Item), w))); var b = view.BarScreenRect(); var r = s != null ? view.ScreenRect(s) : new Rect(b.X + b.Width / 2 - b.Height / 2, b.Y, b.Height, b.Height); if (s != null) { var o = ShiftOffsetPx(); r.Offset(-o.X, -o.Y); }
+        if (wantHidden) { var e = FindScreen(Cfg.Monitor).Bounds; if (Cfg.Edge == "Bottom") r.Y = e.Bottom - 2; else if (Cfg.Edge == "Top") r.Y = e.Top - r.Height + 2; } return new System.Drawing.Rectangle((int)r.X, (int)r.Y, Math.Max(8, (int)r.Width), Math.Max(4, (int)r.Height));
+    }
+    void Moves(uint ev, IntPtr h)
+    {
+        if (ev == 0x8001) { known.Remove(h); if (IsMain) Genie.Forget(h); return; } if (!IsMain || ev is not (0x16 or 0x8002) || !Motion || gameHidden || Genie.Busy(h)) return;
+        if (ev == 0x16) { if (OpenApps.One(h) is { } m && !m.Key.Equals("")) Genie.Minimise(h, IconOf(m), Me, Cfg.Edge); return; }
+        if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (n.Key == OpenApps.Files || Genie.Fits(h, n.Path)) Genie.Open(h, IconOf(n), Me);
+    }
+    void Bring(IntPtr h) { if (Motion && SN.IsIconic(h) && OpenApps.One(h) is { } w) Genie.Restore(h, IconOf(w), Me, Cfg.Edge); else Win.Activate(h); }
+
+    bool ClickWindows(Slot s)
+    {
+        if (Cfg.ClickRunning != "Activate" && !s.Temp) return false; var w = WindowsOf(s); if (w.Count == 0) return false; var fg = Win.GetForegroundWindow(); int i = w.FindIndex(x => x.Handle == fg);
+        if (w.Count == 1 && i == 0) Win.ShowWindow(fg, 6); else Bring(w[(i + 1) % w.Count].Handle); return true;
+    }
+
+    void TempMenu(ContextMenu cm, Slot s)
+    {
+        var w = WindowsOf(s); cm.Items.Add(new MenuItem { Header = s.Item.Label, IsEnabled = false, FontWeight = FontWeights.SemiBold }); var fg = Win.GetForegroundWindow();
+        foreach (var x in w.Take(15)) { var m = MI((x.Title.Length > 60 ? x.Title[..60] + "…" : x.Title).Replace("_", "__"), () => Bring(x.Handle)); m.IsChecked = x.Handle == fg; cm.Items.Add(m); }
+        cm.Items.Add(new Separator()); cm.Items.Add(MI("Nowe okno", () => Launch(s))); cm.Items.Add(MI("Zatrzymaj w doku" + (Cfg.Locked ? " (dok jest zablokowany)" : ""), () => { int at = ItemAt(view.Slots.IndexOf(s)); Cfg.Items.Insert(at, s.Item); order.Remove((string)s.State); temps.Remove((string)s.State); PlaceTemps(); view.Slots.Insert(Math.Min(at, view.Slots.Count), new Slot { Item = s.Item, Image = s.Image }); Changed(); RefreshOpen(); }, !Cfg.Locked));
+        cm.Items.Add(MI("Ukryj", () => { foreach (var x in w) Win.ShowWindow(x.Handle, 6); })); cm.Items.Add(MI("Zakończ", () => { foreach (var x in w) Win.PostMessage(x.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); })); cm.Items.Add(new Separator());
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, int f, IntPtr e);
+    static void StartMenu() { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
+    public bool HasStart { get => Cfg.Items.Any(i => i.Widget == "Start"); set { if (value == HasStart) return; if (value) Cfg.Items.Insert(0, new DockItem { Label = "Start", Widget = "Start" }); else Cfg.Items.RemoveAll(i => i.Widget == "Start"); BuildSlots(); Changed(); } }
+}

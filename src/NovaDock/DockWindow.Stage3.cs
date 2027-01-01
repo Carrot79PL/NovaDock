@@ -54,31 +54,21 @@ public partial class DockWindow
     // ---------- click on an icon ----------
     public void OnSlotClick(Slot s)
     {
+        if (s == line) return;
         ClosePreview();
         if (WidgetClick(s)) return;
         var path = IconLoader.Expand(s.Item.Path);
         if (s.Item.FolderAsStack && Directory.Exists(path)) { ShowStack(s, path); return; }
-        if (Cfg.ClickRunning == "Activate" && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-        {
-            var wins = Win.AppWindows(path);
-            if (wins.Count > 0)
-            {
-                var fg = Win.GetForegroundWindow();
-                int idx = wins.FindIndex(w => w.Handle == fg);
-                if (wins.Count == 1 && idx == 0) Win.ShowWindow(fg, 6); // already in front: minimize
-                else Win.Activate(wins[(idx + 1) % wins.Count].Handle);
-                return;
-            }
-        }
+        if (ClickWindows(s)) return;
         Launch(s);
     }
 
     void AddStage3Menu(ContextMenu cm, Slot s)
     {
         var path = IconLoader.Expand(s.Item.Path);
-        if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        if (KeyOf(s.Item) != null)
         {
-            var wins = Win.AppWindows(path);
+            var wins = WindowsOf(s);
             cm.Items.Add(MI("Nowe okno (nowa instancja)", () => Launch(s)));
             if (wins.Count > 0)
                 cm.Items.Add(MI(wins.Count == 1 ? "Zamknij okno" : $"Zamknij wszystkie okna ({wins.Count})", () => { foreach (var w in wins) Win.PostMessage(w.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); }));
@@ -113,8 +103,8 @@ public partial class DockWindow
         var s = hoverSlot;
         if (s == null || !Cfg.WindowPreviews || stackWin != null || menuOpen) return;
         var path = IconLoader.Expand(s.Item.Path);
-        if (!path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return;
-        var wins = Win.AppWindows(path);
+        if (!s.Temp && KeyOf(s.Item) == null) return;
+        var wins = WindowsOf(s).Select(w => new Win.AppWin(w.Handle, w.Title)).ToList();
         if (wins.Count == 0) return;
         previewWin = new PreviewWindow(this, s, wins.Take(6).ToList(), view.ScreenRect(s), Cfg.Edge);
         previewWin.Closed += (_, _) => previewWin = null;
@@ -140,6 +130,7 @@ public partial class DockWindow
     }
 
     // ---------- auto-hide ----------
+    DateTime overAt = DateTime.MaxValue;
     void UpdateHide()
     {
         CheckGameMode();
@@ -148,9 +139,7 @@ public partial class DockWindow
         {
             bool busy = view.IsHovering || previewWin != null || stackWin != null || menuOpen || settingsWin != null;
             if (busy) lastBusy = DateTime.Now;
-            else if ((DateTime.Now - lastBusy).TotalMilliseconds >= Cfg.HideDelayMs)
-                want = Cfg.AutoHide == "Always" || OverlapsForeground();
-            if (!busy && !want && wantHidden && Cfg.AutoHide == "Smart") want = OverlapsForeground();
+            else { bool over = Cfg.AutoHide == "Always" || OverlapsForeground(); if (!over) overAt = DateTime.MaxValue; else if (overAt == DateTime.MaxValue) overAt = DateTime.Now; want = over && (wantHidden || (DateTime.Now - lastBusy).TotalMilliseconds >= Cfg.HideDelayMs && (DateTime.Now - overAt).TotalMilliseconds >= Cfg.HideDelayMs); } // the delay counts from the last touch and from the moment a window came over it
         }
         if (want != wantHidden) { wantHidden = want; view.Kick(); }
     }
@@ -160,7 +149,7 @@ public partial class DockWindow
         var fg = Win.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == new WindowInteropHelper(this).Handle) return false;
         var cls = Win.ClassOf(fg);
-        if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+        if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" || SN.GetProp(fg, SN.Mark) != IntPtr.Zero) return false; // our own desktop, film or bar: nothing to make room for
         if (!Win.IsWindowVisible(fg) || Win.IsIconic(fg)) return false;
         var wr = Win.FrameRect(fg);
         var bar = view.BarScreenRect();
@@ -272,7 +261,7 @@ public class PreviewWindow : Window
 
     void Place()
     {
-        var src = PresentationSource.FromVisual(this);
+        var src = PresentationSource.FromVisual(this); if (src?.CompositionTarget == null) return; // closed before it was drawn
         double kx = src.CompositionTarget.TransformFromDevice.M11, ky = src.CompositionTarget.TransformFromDevice.M22;
         double cx = (anchor.Left + anchor.Width / 2) * kx, cy = (anchor.Top + anchor.Height / 2) * ky, gap = 14;
         double l, t;
@@ -291,6 +280,7 @@ public class PreviewWindow : Window
     void RegisterThumbs()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
+        if (PresentationSource.FromVisual(this)?.CompositionTarget == null) return;
         var toDev = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice;
         for (int i = 0; i < thumbs.Count; i++)
         {
@@ -339,7 +329,7 @@ public class StackWindow : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         Background = new SolidColorBrush(Color.FromRgb(0x22, 0x25, 0x2D));
         Left = -20000; Top = -20000;
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = AppleFont.Ui;
 
         back = HeadButton("‹", "Wstecz");
         back.FontSize = 18;

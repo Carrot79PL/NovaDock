@@ -60,6 +60,7 @@ public partial class DockWindow
         {
             switch (sl.Item.Widget)
             {
+                case "Start": if (sl.Image == null && (sl.Image = Art.Get("start", 256, () => RefreshWidgets(true))) != null) changed = true; break;
                 case "Clock":
                     var second = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second);
                     if (force || sl.State is not DateTime last || last != second)
@@ -102,6 +103,10 @@ public partial class DockWindow
                         sl.DynLabel = $"Pamięć: {u:0.0} z {t:0.0} GB ({p:0}%)";
                         if (force || sl.State is not double old || old != p) { sl.State = p; sl.Image = WidgetArt.Gauge("RAM", p); changed = true; }
                     }
+                    break;
+                case "Battery":
+                    Batteries.Start(); var bat = Batteries.Now;
+                    if (force || !ReferenceEquals(sl.State, bat)) { sl.State = bat; sl.Image = WidgetArt.Batteries(bat); sl.DynLabel = bat.Count == 0 ? "Baterie: brak urządzeń" : string.Join("  ·  ", bat.Select(b => b.Long)); changed = true; }
                     break;
                 case "Weather":
                     if (force && sl.State == null) { sl.Image = WidgetArt.Weather(3, null); sl.DynLabel = $"{sl.Item.City}: pobieranie…"; changed = true; }
@@ -151,7 +156,9 @@ public partial class DockWindow
     {
         switch (s.Item.Widget)
         {
+            case "Start": StartMenu(); return true;
             case "Clock": Shell("ms-clock:"); return true;
+            case "Battery": ShowPopup(BatteryPanel(), s, null); return true;
             case "Cpu" or "Ram": Shell("taskmgr.exe"); return true;
             case "Calendar":
                 var cal = new System.Windows.Controls.Calendar { DisplayDate = DateTime.Today, SelectedDate = DateTime.Today, IsTodayHighlighted = true };
@@ -166,6 +173,18 @@ public partial class DockWindow
     }
 
     static void Shell(string what) { try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true }); } catch { } }
+
+    static UIElement BatteryPanel()
+    {
+        var p = new StackPanel { Margin = new Thickness(18, 14, 18, 8), MinWidth = 260 }; p.Children.Add(new TextBlock { Text = "Baterie", Foreground = Brushes.White, FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+        foreach (var b in Batteries.Now)
+        {
+            var t = new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = b.Name, Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold }, new TextBlock { Text = b.Text + (b.Charging && b.Percent >= 0 ? ", ładuje się" : ""), Foreground = Brushes.LightGray, FontSize = 12.5 } } };
+            p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12), Children = { Ring.Of(b, 42, 4), t } });
+        }
+        if (Batteries.Now.Count == 0) p.Children.Add(new TextBlock { Text = "Żadne podłączone urządzenie nie podaje stanu baterii.", Foreground = Brushes.LightGray, Margin = new Thickness(0, 0, 0, 10) });
+        return p;
+    }
 
     UIElement WeatherPanel(string city, WeatherService.Report r)
     {
@@ -196,7 +215,7 @@ public partial class DockWindow
         {
             WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true,
             SizeToContent = SizeToContent.WidthAndHeight, Left = -20000, Top = -20000, Content = content,
-            Background = bg ?? new SolidColorBrush(Color.FromRgb(0x22, 0x25, 0x2D)), FontFamily = new FontFamily("Segoe UI"), FontSize = 13
+            Background = bg ?? new SolidColorBrush(Color.FromRgb(0x22, 0x25, 0x2D)), FontFamily = AppleFont.Ui, FontSize = 13
         };
         var anchor = view.ScreenRect(s);
         string edge = Cfg.Edge;
@@ -255,7 +274,7 @@ public partial class DockWindow
         var it = new DockItem { Label = kind == "Separator" ? "Separator" : "Odstęp", Widget = kind };
         int idx = after != null ? view.Slots.IndexOf(after) + 1 : view.Slots.Count;
         idx = Math.Clamp(idx, 0, view.Slots.Count);
-        Cfg.Items.Insert(idx, it);
+        Cfg.Items.Insert(ItemAt(idx), it);
         view.Slots.Insert(idx, new Slot { Item = it });
         Changed();
     }
@@ -263,7 +282,7 @@ public partial class DockWindow
     void AddStage4Menu(ContextMenu cm, Slot s)
     {
         if (s?.Item.Path == RecycleBin)
-            cm.Items.Add(MI("Opróżnij kosz…", () => { SysStats.EmptyRecycleBin(new WindowInteropHelper(this).Handle); foreach (var d in All) d.RefreshWidgets(true); }));
+            cm.Items.Add(MI("Opróżnij kosz…", async () => { await SysStats.EmptyRecycleBin(new WindowInteropHelper(this).Handle); foreach (var d in All) d.RefreshWidgets(true); }));
         if (s?.Item.Widget == "Weather")
             cm.Items.Add(MI("Zmień miasto…", () => AddWeather(s.Item)));
         if (s?.Item.Widget == "Spacer")
@@ -284,6 +303,7 @@ public partial class DockWindow
         w.Items.Add(MI("Kalendarz", () => AddWidget("Calendar", "Kalendarz")));
         w.Items.Add(MI("Procesor (CPU)", () => AddWidget("Cpu", "Procesor")));
         w.Items.Add(MI("Pamięć RAM", () => AddWidget("Ram", "Pamięć RAM")));
+        w.Items.Add(MI("Baterie urządzeń", () => AddWidget("Battery", "Baterie")));
         w.Items.Add(MI("Pogoda…", () => AddWeather()));
         w.Items.Add(MI("Kosz (z licznikiem)", () =>
         {
@@ -347,7 +367,7 @@ public partial class DockWindow
     {
         bool fs = Cfg.GameMode && FullscreenOnMyMonitor();
         if (fs == gameHidden) return;
-        gameHidden = fs;
+        gameHidden = fs; if (fs && IsMain) Genie.ForgetAll();
         ApplyVisibility();
     }
 
@@ -363,6 +383,7 @@ public partial class DockWindow
         if (SHQueryUserNotificationState(out int st) == 0 && st == 3) return true; // exclusive D3D fullscreen
         var fg = Win.GetForegroundWindow();
         if (fg == IntPtr.Zero || All.Any(d => new WindowInteropHelper(d).Handle == fg)) return false;
+        if (SN.GetProp(fg, SN.Mark) != IntPtr.Zero) return false; // our own desktop covers the screen but is no game
         var cls = Win.ClassOf(fg);
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
         if ((Win.GetWindowLong(fg, -16) & 0x00C00000) == 0x00C00000) return false; // has a title bar: a normal window
@@ -406,7 +427,7 @@ public partial class DockWindow
     void OnHotkey(int i)
     {
         if (i == 9) { ToggleAll(); return; }
-        if (i < view.Slots.Count) OnSlotClick(view.Slots[i]);
+        var own = view.Slots.Where(s => !s.Temp).ToList(); if (i < own.Count) OnSlotClick(own[i]);
     }
 
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, int mods, int vk);

@@ -9,7 +9,7 @@ namespace NovaDock;
 
 public class Slot
 {
-    public DockItem Item;
+    public DockItem Item; public bool Temp; // Temp: an open program without an icon of its own
     public ImageSource Image;
     public Rect Rect;          // screen rect
     public double A, Len;      // along-edge position and size
@@ -125,7 +125,7 @@ public class DockView : FrameworkElement
             ? Frozen(new Pen(Frozen(new SolidColorBrush(C(Cfg.BorderColor, Color.FromArgb(60, 255, 255, 255)))), Cfg.BorderThickness)) : null;
         labelBg = Frozen(new SolidColorBrush(C(Cfg.LabelBackground, Color.FromArgb(220, 30, 30, 36))));
         labelFg = Frozen(new SolidColorBrush(C(Cfg.LabelColor, Colors.White)));
-        tf = new Typeface(new FontFamily(string.IsNullOrWhiteSpace(Cfg.FontFamily) ? "Segoe UI" : Cfg.FontFamily),
+        tf = new Typeface(AppleFont.Of(Cfg.FontFamily),
             FontStyles.Normal, Cfg.BoldLabels ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
         InvalidateVisual();
     }
@@ -163,7 +163,7 @@ public class DockView : FrameworkElement
         strength += (target - strength) * (1 - Math.Exp(-dt * 13));
         if (mouseA >= 0) smoothA += (mouseA - smoothA) * (1 - Math.Exp(-dt * 28));
         double ht = host.WantHidden ? 1 : 0;
-        HideT += (ht - HideT) * (1 - Math.Exp(-dt * 11));
+        HideT += (ht - HideT) * (1 - Math.Exp(-dt * (ht > HideT ? 5 : 11))); // leaves slowly, comes at once
         if (Math.Abs(ht - HideT) < 0.003) HideT = ht;
         Lift += (LiftTarget - Lift) * (1 - Math.Exp(-dt * 16));
         if (Math.Abs(LiftTarget - Lift) < 0.2) Lift = LiftTarget;
@@ -296,7 +296,7 @@ public class DockView : FrameworkElement
         if (HideT > 0.5)
             dc.DrawRectangle(HitBrush, null, MapRaw(barA0, Math.Max(0, WinShift), barA1 - barA0, 4)); // edge strip that brings the dock back
         if (hover || strength > 0.01 || externalDrag)
-            dc.DrawRectangle(HitBrush, null, Map(barA0 - 24, 0, barA1 - barA0 + 48, thick)); // keeps the mouse while zoomed
+            { if (hover || externalDrag) dc.DrawRectangle(HitBrush, null, Map(barA0 - 4, 0, barA1 - barA0 + 8, externalDrag ? thick : Cfg.BottomMargin + Cfg.Padding + Math.Max(Cfg.ZoomSize, s) + 8)); } // keeps the mouse while zoomed
         else if (bgBrush == null)
             dc.DrawRectangle(HitBrush, null, bar); // bar must stay hoverable even without a background
         if (glass) DrawGlass(dc);
@@ -446,6 +446,13 @@ public class DockView : FrameworkElement
         }
         return null;
     }
+    /// <summary>The dock wakes only when the mouse is on the icons themselves, and lets go as soon as it is above them.</summary>
+    bool Near(Point p)
+    {
+        if (dragging || pressSlot != null || externalDrag) return true; double a = Along(p), d = Depth(p), h = Cfg.IconSize; if (a < barA0 || a > barA1) return false;
+        if (hover) foreach (var sl in Slots) if (a >= sl.A - Cfg.Spacing / 2 && a < sl.A + sl.Len + Cfg.Spacing / 2) { h = Math.Max(h, IsGap(sl) ? 0 : sl.Len) + 4; break; }
+        return d <= Cfg.BottomMargin + Cfg.Padding + h;
+    }
     Slot SlotAt(Point p) => SlotAt(Along(p), Depth(p));
 
     int ComputeInsert(double a)
@@ -470,6 +477,7 @@ public class DockView : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var p = e.GetPosition(this);
+        if (!Near(p)) { if (hover) { hover = false; HoverSlot = null; Kick(); InvalidateVisual(); } return; }
         Track(p);
         if (pressSlot != null && !dragging && !Cfg.Locked && (p - pressPt).Length > 6) dragging = true;
         if (dragging) { dragPt = p; insertIndex = ComputeInsert(Along(p)); }

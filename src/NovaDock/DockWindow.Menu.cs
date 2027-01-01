@@ -15,7 +15,9 @@ public partial class DockWindow
     static ResourceDictionary menuDict;
     static double menuRadius = 12;
 
-    void StyleMenu(ContextMenu cm)
+    void StyleMenu(ContextMenu cm) => StyleMenu(cm, Cfg);
+
+    internal static void StyleMenu(ContextMenu cm, DockConfig Cfg)
     {
         menuDict ??= new ResourceDictionary { Source = new Uri("pack://application:,,,/NovaDock;component/DockMenu.xaml") };
         cm.Resources.MergedDictionaries.Add(menuDict);

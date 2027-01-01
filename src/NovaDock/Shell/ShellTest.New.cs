@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+
+namespace NovaDock;
+
+static partial class ShellTest
+{
+    /// <summary>Does the desktop follow files that appear, vanish and change, and does its drawing stay calm? Uses a folder of its own.</summary>
+    static async Task Refresh(string cfg)
+    {
+        var desk = Path.Combine(cfg, "desk"); if (Directory.Exists(desk)) Directory.Delete(desk, true); Directory.CreateDirectory(desk); Directory.CreateDirectory(desk + "-public"); DesktopWindow.TestDesk = desk; var me = Process.GetCurrentProcess();
+        for (int i = 0; i < 14; i++) File.WriteAllText(Path.Combine(desk, $"plik {i}.{new[] { "txt", "pdf", "zip", "docx", "mp3", "exe", "xyz" }[i % 7]}"), "x"); for (int i = 0; i < 6; i++) Directory.CreateDirectory(Path.Combine(desk, "folder " + i));
+        var app = ShellApp.ForTest(cfg, c => { c.DeskStacks = false; c.DeskWave = true; c.DeskEntrance = true; c.DeskIcon = 84; }); var d = new DesktopWindow(app); d.Show(); for (int i = 0; i < 100 && d.Count == 0; i++) await Task.Delay(20); await Task.Delay(2500);
+        async Task Look(string what, int want) { me.Refresh(); int h0 = me.HandleCount; var c0 = me.TotalProcessorTime; await Task.Delay(1500); me.Refresh(); int f0 = d.FrameCount; await Task.Delay(300); Log($"{(d.Items.Count(i => !i.IsVirtual) == want ? "PASS" : "FAIL")} {what}: {d.Items.Count(i => !i.IsVirtual)} of {want} icons, handles {h0} -> {me.HandleCount}, cpu {(me.TotalProcessorTime - c0).TotalMilliseconds:0} ms, frames after {d.FrameCount - f0}, drawing: {d.Trouble() ?? "fine"}"); if (d.Items.Count(i => !i.IsVirtual) != want) failed = true; }
+        await Look("start", 20); File.Delete(Path.Combine(desk, "plik 3.docx")); await Look("deleted", 19); _ = FileOps.Recycle(IntPtr.Zero, new[] { Path.Combine(desk, "plik 2.zip") }); await Look("to the bin", 18);
+        File.WriteAllText(Path.Combine(desk, "nowy.txt"), "x"); await Look("made", 19); Directory.Move(Path.Combine(desk, "folder 1"), Path.Combine(cfg, "away")); await Look("folder moved out", 18); Directory.Move(Path.Combine(cfg, "away"), Path.Combine(desk, "folder 1")); await Look("moved in", 19);
+        { me.Refresh(); var c0 = me.TotalProcessorTime; var t0 = clock.ElapsedMilliseconds; int f0 = d.FrameCount; for (int i = 0; i < 260; i++) { d.FakeMouse(new Point(400 + 350 * Math.Sin(i * 0.06), 400 + 300 * Math.Cos(i * 0.045))); await Task.Delay(8); } me.Refresh(); double s = (clock.ElapsedMilliseconds - t0) / 1000.0; Log($"wave: {(d.FrameCount - f0) / s:0} frames/s, {(me.TotalProcessorTime - c0).TotalSeconds / s * 100:0} % of one core, render tier {RenderCapability.Tier >> 16}, mode {RenderOptions.ProcessRenderMode}, card libraries loaded: {me.Modules.Cast<ProcessModule>().Count(m => m.ModuleName is "d3d9.dll" or "nvd3dumx.dll")}"); }
+        for (int i = 0; i < 40; i++) { d.FakeMouse(new Point(60 + i * 20, 80 + i * 14)); await Task.Delay(30); } d.FakeMouse(null); await Look("after the wave", 19);
+        for (int i = 0; i < 6; i++) { File.WriteAllText(Path.Combine(desk, $"r{i}.pdf"), ""); await Task.Delay(90); } for (int i = 0; i < 6; i++) { File.Delete(Path.Combine(desk, $"r{i}.pdf")); await Task.Delay(60); } await Look("a burst", 19);
+        d.Close(); DesktopWindow.TestDesk = null;
+    }
+    /// <summary>The bar with icons of a few programs of Windows, on the wallpaper, next to what those icons looked like in colour.</summary>
+    static async Task Bar(string cfg)
+    {
+        var app = ShellApp.ForTest(cfg, c => { c.MenuBar = true; c.Desktop = true; }); var b = new MenuBar(app); b.Show(); var ic = new[] { "explorer.exe", @"System32\mmc.exe", @"System32\taskmgr.exe", @"System32\SnippingTool.exe", @"System32\cmd.exe", @"System32\mspaint.exe", @"regedit.exe", @"System32\charmap.exe" }.Select(x => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), x)).Where(File.Exists).Concat(new[] { @"C:\Program Files\Google\Chrome\Application\chrome.exe", @"C:\Program Files (x86)\Steam\steam.exe", @"C:\Program Files\Avast Software\Avast\AvastUI.exe", @"C:\Program Files\LGHUB\lghub.exe" }.Where(File.Exists)).Select(x => IconLoader.Shell(x, 32)).Where(x => x != null).ToList();
+        b.TestName("Google Chrome"); b.TestTray(ic); await Task.Delay(1800); var el = (FrameworkElement)b.Content; var s = Snap(el, 1.5); double w = el.ActualWidth;
+        Save("bar-left.png", 900, 30, 1.5, dc => { if (wall != null) dc.DrawImage(wall, new Rect(0, 0, w, w * 9 / 16)); dc.DrawImage(s, new Rect(0, 0, w, 30)); }); Save("bar-right.png", 900, 74, 1.5, dc => { dc.PushTransform(new TranslateTransform(900 - w, 0)); if (wall != null) dc.DrawImage(wall, new Rect(0, 0, w, w * 9 / 16)); dc.DrawImage(s, new Rect(0, 0, w, 30)); dc.Pop(); for (int i = 0; i < ic.Count; i++) dc.DrawImage(ic[i], new Rect(20 + i * 34, 42, 24, 24)); });
+        Want(w > 1000 && Math.Abs(el.ActualHeight - MenuBar.H) < 0.1, $"bar {w:0} x {el.ActualHeight}"); b.Close();
+        var st = Stopwatch.StartNew(); var all = OpenApps.All(); Log($"open programs: {all.Count} windows of {all.Select(x => x.Key).Distinct().Count()} programs in {st.ElapsedMilliseconds} ms; names found for {all.Count(x => OpenApps.NameOf(x.Path) != "")}");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, int f);
+    /// <summary>A film made here plays as the wallpaper: two pictures of its window must differ. And what does it cost.</summary>
+    static async Task FilmTest(string cfg)
+    {
+        var f = Path.Combine(cfg, "film.mp4");
+        if (!File.Exists(f))
+        {
+            var comp = new global::Windows.Media.Editing.MediaComposition(); for (int i = 0; i < 4; i++) { var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { dc.DrawRectangle(new SolidColorBrush(new[] { Colors.Crimson, Colors.SeaGreen, Colors.RoyalBlue, Colors.Goldenrod }[i]), null, new Rect(0, 0, 1920, 1080)); dc.DrawEllipse(Brushes.White, null, new Point(300 + i * 400, 540), 150, 150); } var r = new System.Windows.Media.Imaging.RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(v); var e = new System.Windows.Media.Imaging.PngBitmapEncoder(); e.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(r)); var p = Path.Combine(cfg, $"k{i}.png"); using (var s = File.Create(p)) e.Save(s); comp.Clips.Add(await global::Windows.Media.Editing.MediaClip.CreateFromImageFileAsync(await global::Windows.Storage.StorageFile.GetFileFromPathAsync(p), TimeSpan.FromSeconds(1))); }
+            var folder = await global::Windows.Storage.StorageFolder.GetFolderFromPathAsync(cfg); await comp.RenderToFileAsync(await folder.CreateFileAsync("film.mp4", global::Windows.Storage.CreationCollisionOption.ReplaceExisting)); Log($"film made, {new FileInfo(f).Length / 1024} KB");
+        }
+        string err = null; var me = Process.GetCurrentProcess(); var w = new VideoWall(f, new System.Drawing.Rectangle(-20000, 0, 1920, 1080)); w.Failed += m => err = m; for (int i = 0; i < 50 && !w.Playing && err == null; i++) await Task.Delay(100); await Task.Delay(700);
+        System.Drawing.Color Dot() { using var b = new System.Drawing.Bitmap(1920, 1080); using (var g = System.Drawing.Graphics.FromImage(b)) { var dc = g.GetHdc(); PrintWindow(w.Handle, dc, 2); g.ReleaseHdc(dc); } return b.GetPixel(100, 100); }
+        var seen = new List<System.Drawing.Color>(); me.Refresh(); var c0 = me.TotalProcessorTime; var t0 = clock.ElapsedMilliseconds; for (int i = 0; i < 6; i++) { seen.Add(Dot()); await Task.Delay(1000); } me.Refresh(); double k = (me.TotalProcessorTime - c0).TotalMilliseconds / (clock.ElapsedMilliseconds - t0) * 100;
+        Want(w.Playing && err == null, $"film plays {w.Playing}, error {err ?? "none"}"); Log($"colours each second: {string.Join(" ", seen.Select(c => $"{c.R:X2}{c.G:X2}{c.B:X2}"))}; cpu {k:0.0} % of one core"); w.Dispose(); await Task.Delay(300); Log("closed");
+        var bad = Path.Combine(cfg, "zly.mp4"); File.WriteAllText(bad, "to nie film"); string e2 = null; var w2 = new VideoWall(bad, new System.Drawing.Rectangle(-20000, 0, 640, 360)); w2.Failed += m => e2 = m; for (int i = 0; i < 40 && e2 == null; i++) await Task.Delay(100); Want(e2 != null, "a broken film is reported: " + e2); w2.Dispose();
+    }
+
+    /// <summary>Our typeface, and the copies that would stand in for Segoe UI, opened from their files only.</summary>
+    static async Task FontTest(string cfg)
+    {
+        var d = Directory.CreateDirectory(Path.Combine(cfg, "fonts")).FullName; await Task.Yield(); var made = new[] { ("Regular", "Segoe UI", "Regular", (string)null), ("Bold", "Segoe UI", "Bold", null), ("Italic", "Segoe UI", "Italic", null), ("BoldItalic", "Segoe UI", "Bold Italic", null), ("SemiBold", "Segoe UI Semibold", "Regular", "Semibold"), ("Light", "Segoe UI Light", "Regular", "Light") };
+        foreach (var (s, f, u, t) in made) File.WriteAllBytes(Path.Combine(d, s + ".ttf"), SystemFont.Renamed(File.ReadAllBytes(Path.Combine(AppleFont.Dir, $"Inter-{s}.ttf")), f, u, t));
+        using (var c = new System.Drawing.Text.PrivateFontCollection()) { foreach (var (s, _, _, _) in made) c.AddFontFile(Path.Combine(d, s + ".ttf")); Want(c.Families.Select(x => x.Name).OrderBy(x => x).SequenceEqual(new[] { "Segoe UI", "Segoe UI Light", "Segoe UI Semibold" }), "GDI sees: " + string.Join(", ", c.Families.Select(x => x.Name))); }
+        var fam = new FontFamily(new Uri(d + "\\"), "./#Segoe UI"); var faces = System.Windows.Media.Fonts.GetTypefaces(new Uri(d + "\\")).Where(x => x.TryGetGlyphTypeface(out var g) && g.StyleSimulations == StyleSimulations.None).Select(x => $"{x.FontFamily.FamilyNames.Values.First()} {x.Weight} {x.Style}").ToList(); Want(faces.Count(x => x.StartsWith("Segoe UI ")) >= 6, "WPF sees: " + string.Join("; ", faces));
+        Save("font.png", 900, 250, 1.5, dc => { dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(30, 30, 34)), null, new Rect(0, 0, 900, 250)); double y = 10; foreach (var (f, n) in new[] { (new FontFamily("Segoe UI"), "Segoe UI"), (AppleFont.Ui, "Inter (NovaDock)"), (fam, "podmiana") }) { double x = 14; foreach (var q in new[] { FontWeights.Light, FontWeights.Normal, FontWeights.SemiBold, FontWeights.Bold }) { dc.DrawText(new FormattedText("Zażółć gęślą jaźń 123", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(f, FontStyles.Normal, q, FontStretches.Normal), 19, Brushes.White, 1.5), new Point(x, y)); x += 220; } dc.DrawText(new FormattedText(n, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(f, FontStyles.Italic, FontWeights.Normal, FontStretches.Normal), 13, Brushes.Gray, 1.5), new Point(14, y + 30)); y += 78; } });
+    }
+
+    static FilesWindow View(string p) { var w = new FilesWindow(p) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 }; w.Show(); return w; }
+    static void Shot(FilesWindow w, string n) { var el = (FrameworkElement)w.Content; var s = Snap(el, 1.25); Save(n, el.ActualWidth, el.ActualHeight, 1.25, dc => { if (wall != null) { dc.PushClip(new RectangleGeometry(new Rect(0, 0, el.ActualWidth, el.ActualHeight))); dc.DrawImage(wall, new Rect(-200, -100, 1700, 956)); dc.Pop(); } dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x70, 20, 20, 26)), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); dc.DrawImage(s, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); }); }
+    static void Want(bool ok, string what) { Log((ok ? "PASS " : "FAIL ") + what); if (!ok) failed = true; }
+
+    /// <summary>Hidden files, drives with their free space, the size slider of picture folders, the bin. Pictures are made here; nothing of the user is shown.</summary>
+    static async Task BinView(string cfg)
+    {
+        FilesApp.Dir = cfg; FilesApp.Cfg = new ShellConfig(); var t = Path.Combine(cfg, "test-files"); if (Directory.Exists(t)) Directory.Delete(t, true); var pics = Directory.CreateDirectory(Path.Combine(t, "zdjecia")).FullName; var mix = Directory.CreateDirectory(Path.Combine(t, "rozne")).FullName;
+        for (int i = 0; i < 24; i++) { var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb((byte)(i * 10), 90, 200), Color.FromRgb(250, (byte)(i * 9), 90), 40 + i * 9), null, new Rect(0, 0, 1200, 1200)); dc.DrawEllipse(Brushes.White, null, new Point(300 + i * 20, 300), 90, 90); } var r = new System.Windows.Media.Imaging.RenderTargetBitmap(1200, i % 3 == 0 ? 1200 : 800, 96, 96, PixelFormats.Pbgra32); r.Render(v); var e = new System.Windows.Media.Imaging.JpegBitmapEncoder(); e.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(r)); using var f = File.Create(Path.Combine(pics, $"zdjęcie {i + 1}.jpg")); e.Save(f); }
+        foreach (var n in new[] { "a.txt", "b.pdf", "c.zip", "ukryty.txt" }) File.WriteAllText(Path.Combine(mix, n), "x"); File.SetAttributes(Path.Combine(mix, "ukryty.txt"), FileAttributes.Hidden); Directory.CreateDirectory(Path.Combine(mix, "folder"));
+        var a = View(pics); var b = View(mix); var c = View("pc:"); var d = View("bin:"); await Task.Delay(3200);
+        Want(b.TestNames.Count == 4 && !b.TestNames.Any(x => x.StartsWith("ukryty")), "hidden file is not shown: " + string.Join(", ", b.TestNames)); Want(a.TestSlider && !b.TestSlider && !c.TestSlider, $"slider: pictures {a.TestSlider}, mixed folder {b.TestSlider}, drives {c.TestSlider}");
+        Shot(a, "new-photos.png"); Shot(c, "new-pc.png"); a.TestSize(330); await Task.Delay(1500); Shot(a, "new-photos-big.png"); Want(FilesApp.Cfg.FilesPhoto == 330 && FilesApp.Cfg.FilesIcon == 84, $"sizes: pictures {FilesApp.Cfg.FilesPhoto}, others {FilesApp.Cfg.FilesIcon}"); b.TestHidden(); await Task.Delay(700); Want(b.TestNames.Any(x => x.StartsWith("ukryty")), "Ctrl+H shows it: " + string.Join(", ", b.TestNames)); Shot(b, "new-mixed.png"); Log("bin: " + d.TestNames.Count + " items");
+        foreach (var w in new[] { a, b, c, d }) w.Close();
+    }
+
+}

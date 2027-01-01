@@ -39,15 +39,17 @@ public partial class DockWindow : Window
         Topmost = cfg.AlwaysOnTop;
         int ei = Array.IndexOf(args, "--edge");
         if (ei >= 0 && ei + 1 < args.Length) Cfg.Edge = args[ei + 1];
+        if (IsMain && !Cfg.StartGiven) { Cfg.StartGiven = true; if (!HasStart) Cfg.Items.Insert(0, new DockItem { Label = "Start", Widget = "Start" }); store.Save(Cfg); }
         BuildSlots();
         PositionWindow();
 
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); store.Save(Cfg); };
         runTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        runTimer.Tick += (_, _) => RefreshRunning();
+        runTimer.Tick += (_, _) => { RefreshRunning(); if (openCb != null && !gameHidden) RefreshOpen(); };
         runTimer.Start();
         RefreshRunning();
+        SourceInitialized += (_, _) => InitOpen();
 
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(PositionWindow);
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == "WorkArea") Dispatcher.BeginInvoke(PositionWindow); };
@@ -100,7 +102,7 @@ public partial class DockWindow : Window
             int after = ai + 3 < args.Length ? Cfg.Items.FindIndex(x => x.Label == args[ai + 3]) : -1;
             int at = after >= 0 ? after + 1 : Cfg.Items.Count;
             Cfg.Items.Insert(at, it);
-            view.Slots.Insert(at, new Slot { Item = it, Image = IconLoader.Load(it) });
+            BuildSlots();
             Changed();
         }
         if (store.LastLoadMessage != null)
@@ -131,7 +133,7 @@ public partial class DockWindow : Window
         // a layered window repaints all its pixels, so a smaller one costs far less CPU per frame.
         bool horiz = Cfg.Edge is not ("Left" or "Right");
         double full = horiz ? r.Width : r.Height, start = horiz ? r.Left : r.Top;
-        int n = Cfg.Items.Count + 1; // +1: room for the gap while dragging in
+        int n = Len_() + 1; // +1: room for the gap while dragging in
         double s = Cfg.IconSize, total = n * s + (n - 1) * Cfg.Spacing;
         double side = Math.Max(0, Cfg.ZoomSize - s) * Math.Max(1, Cfg.ZoomRange) + Cfg.Padding + (horiz ? 220 : 80);
         double len = Math.Min(full, Math.Max(total + 2 * side, horiz ? 520 : 300));
@@ -173,12 +175,14 @@ public partial class DockWindow : Window
     }
 
     SettingsWindow settingsWin;
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettings(-1);
+    public void OpenSettings(int page)
     {
-        if (settingsWin != null) { settingsWin.Activate(); return; }
+        if (settingsWin != null) { if (page >= 0) settingsWin.ShowPage(page); settingsWin.Activate(); return; }
         settingsWin = new SettingsWindow(this, store);
         settingsWin.Closed += (_, _) => settingsWin = null;
         settingsWin.Show();
+        if (page >= 0) settingsWin.ShowPage(page);
         settingsWin.Activate();
     }
 
@@ -187,14 +191,14 @@ public partial class DockWindow : Window
     public void BuildSlots()
     {
         view.Slots = Cfg.Items.Select(i => new Slot { Item = i, Image = string.IsNullOrEmpty(i.Widget) ? IconLoader.Load(i) : null }).ToList();
-        RefreshWidgets(true);
+        PlaceTemps(); RefreshWidgets(true);
         view.ApplyStyle();
     }
 
     void Changed()
     {
         saveTimer.Stop(); saveTimer.Start();
-        if (Cfg.Items.Count != lastPositionedCount) { lastPositionedCount = Cfg.Items.Count; PositionWindow(); }
+        PlaceTemps(); if (Len_() != lastPositionedCount) { lastPositionedCount = Len_(); PositionWindow(); }
         view.Kick(); view.InvalidateVisual();
     }
     int lastPositionedCount = -1;
@@ -202,7 +206,7 @@ public partial class DockWindow : Window
     // ---------- running indicator ----------
     public bool IsRunning(Slot s)
     {
-        var p = IconLoader.Expand(s.Item.Path);
+        if (s.Temp || lit.Contains(s)) return true; if (Explorer(KeyOf(s.Item))) return false; var p = KeyOf(s.Item) ?? "";
         return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && running.Contains(p);
     }
 
@@ -245,6 +249,11 @@ public partial class DockWindow : Window
             if (File.Exists(path)) psi.WorkingDirectory = Path.GetDirectoryName(path);
         }
         if (it.RunAsAdmin || forceAdmin) psi.Verb = "runas";
+        if (ShellHost.Cfg.OwnFiles && !it.RunAsAdmin && !forceAdmin)
+        {
+            string folder = path == FileOps.ThisPC || psi.Arguments == "shell:MyComputerFolder" ? "pc:" : path == RecycleBin ? "bin:" : Directory.Exists(path) ? path : null;
+            if (folder != null) { FileOps.StartFiles(folder, ShellHost.Dir); return; }
+        }
         try { Process.Start(psi); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { } // UAC cancelled
         catch (Exception ex) { MessageBox.Show($"Nie można uruchomić:\n{path}\n\n{ex.Message}", "NovaDock", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -252,7 +261,7 @@ public partial class DockWindow : Window
 
     public void RemoveItem(Slot s)
     {
-        if (Cfg.Locked) return;
+        if (Cfg.Locked || s.Temp) return;
         Cfg.Items.Remove(s.Item); view.Slots.Remove(s); Changed();
     }
 
@@ -261,7 +270,7 @@ public partial class DockWindow : Window
         if (index < 0) return;
         view.Slots.Remove(s); Cfg.Items.Remove(s.Item);
         index = Math.Clamp(index, 0, view.Slots.Count);
-        view.Slots.Insert(index, s); Cfg.Items.Insert(index, s.Item);
+        int at = ItemAt(index); if (s.Temp) { order.Remove((string)s.State); temps.Remove((string)s.State); s.Temp = false; s.State = null; } view.Slots.Insert(index, s); Cfg.Items.Insert(at, s.Item); // a tile of an open program, dragged into place, stays
         Changed();
     }
 
@@ -276,7 +285,7 @@ public partial class DockWindow : Window
             if (string.IsNullOrEmpty(label)) label = f;
             var it = new DockItem { Label = label, Path = f };
             index = Math.Clamp(index, 0, view.Slots.Count);
-            Cfg.Items.Insert(index, it);
+            Cfg.Items.Insert(ItemAt(index), it);
             view.Slots.Insert(index, new Slot { Item = it, Image = IconLoader.Load(it) });
             index++;
         }
@@ -301,6 +310,7 @@ public partial class DockWindow : Window
     public void ShowMenu(Slot s)
     {
         var cm = new ContextMenu();
+        if (s?.Temp == true) { if (s != line) TempMenu(cm, s); s = null; }
         if (s != null)
         {
             var it = s.Item;
@@ -399,6 +409,8 @@ public partial class DockWindow : Window
     // (approved or not), while tasks are not filtered by startup optimisers.
     internal static bool IsAutostart() => Schtasks("/query /tn NovaDock") == 0;
 
+    /// <summary>The task of an older version started the dock five seconds late and without the start screen.</summary>
+    internal static void RenewAutostart() => Task.Run(() => { try { using var p = Process.Start(new ProcessStartInfo("schtasks.exe", "/query /tn NovaDock /xml") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); var x = p.StandardOutput.ReadToEnd(); if (p.WaitForExit(5000) && p.ExitCode == 0 && !x.Contains("--login") && x.Contains(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) SetAutostart(true); } catch { } });
     internal static void SetAutostart(bool on)
     {
         // old Run-key entry: remove it, the task replaces it
@@ -410,14 +422,14 @@ public partial class DockWindow : Window
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               <RegistrationInfo><Description>NovaDock autostart</Description></RegistrationInfo>
-              <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{System.Security.SecurityElement.Escape(user)}</UserId><Delay>PT5S</Delay></LogonTrigger></Triggers>
+              <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{System.Security.SecurityElement.Escape(user)}</UserId></LogonTrigger></Triggers>
               <Principals><Principal id="Author"><UserId>{System.Security.SecurityElement.Escape(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
               <Settings>
                 <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>6</Priority>
+                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority>
               </Settings>
-              <Actions Context="Author"><Exec><Command>{System.Security.SecurityElement.Escape(Environment.ProcessPath)}</Command></Exec></Actions>
+              <Actions Context="Author"><Exec><Command>{System.Security.SecurityElement.Escape(Environment.ProcessPath)}</Command><Arguments>--login</Arguments></Exec></Actions>
             </Task>
             """;
         var path = Path.Combine(Path.GetTempPath(), "NovaDock-task.xml");

@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Scroll bars of macOS for every window of ours: no arrows, a thin rounded knob that gets wider and darker under the mouse. -->
+    <ControlTemplate x:Key="ScrollKnob" TargetType="Thumb">
+        <Grid Background="Transparent"><Border x:Name="B" CornerRadius="3.5" Margin="3,2" Background="#8E8E93" Opacity="0.55"/></Grid>
+        <ControlTemplate.Triggers>
+            <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="Horizontal"><Setter TargetName="B" Property="Margin" Value="2,3"/></DataTrigger>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True"><Setter TargetName="B" Property="Margin" Value="1"/><Setter TargetName="B" Property="CornerRadius" Value="5.5"/><Setter TargetName="B" Property="Opacity" Value="0.8"/></DataTrigger>
+            <Trigger Property="IsDragging" Value="True"><Setter TargetName="B" Property="Margin" Value="1"/><Setter TargetName="B" Property="CornerRadius" Value="5.5"/><Setter TargetName="B" Property="Opacity" Value="1"/></Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <Style x:Key="ScrollPage" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="Transparent"/><Setter Property="Width" Value="13"/><Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent"><Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource ScrollPage}"/></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ScrollPage}"/></Track.IncreaseRepeatButton>
+                <Track.Thumb><Thumb MinHeight="28" Template="{StaticResource ScrollKnob}"/></Track.Thumb></Track></Grid>
+            <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Hidden"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+        <Style.Triggers><Trigger Property="Orientation" Value="Horizontal">
+            <Setter Property="Width" Value="Auto"/><Setter Property="Height" Value="13"/><Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+                <Grid Background="Transparent"><Track x:Name="PART_Track">
+                    <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource ScrollPage}"/></Track.DecreaseRepeatButton>
+                    <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource ScrollPage}"/></Track.IncreaseRepeatButton>
+                    <Track.Thumb><Thumb MinWidth="28" Template="{StaticResource ScrollKnob}"/></Track.Thumb></Track></Grid>
+                <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Hidden"/></Trigger></ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter></Trigger></Style.Triggers>
+    </Style>
+</ResourceDictionary>

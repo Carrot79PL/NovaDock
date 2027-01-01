@@ -23,7 +23,7 @@ public partial class DockWindow
         if (host.StartsWith("www.")) host = host[4..];
         var it = new DockItem { Label = string.IsNullOrWhiteSpace(label) ? host : label, Path = url };
         if (index < 0 || index > view.Slots.Count) index = view.Slots.Count;
-        Cfg.Items.Insert(index, it);
+        Cfg.Items.Insert(ItemAt(index), it);
         var slot = new Slot { Item = it, Image = IconLoader.Load(it) };
         view.Slots.Insert(index, slot);
         Changed();

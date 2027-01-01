@@ -22,11 +22,36 @@ Wymagania: Windows 10/11 x64 i [.NET 10 Desktop Runtime](https://dotnet.microsof
 - **Wygląd Liquid Glass** (jasny i ciemny), tło jednolite, gradient, obraz albo brak. Motywy można eksportować i importować.
 - **Okna**: podglądy DWM, kliknięcie przełącza lub minimalizuje, środkowy przycisk otwiera nową instancję.
 - **Stosy folderów**, separatory i odstępy.
-- **Widżety**: zegar, kalendarz, CPU, RAM, pogoda (Open-Meteo) i kosz.
+- **Widżety**: zegar, kalendarz, CPU, RAM, pogoda (Open-Meteo), kosz i baterie urządzeń.
 - **Kilka docków** na dowolnych krawędziach i monitorach, autoukrywanie, rezerwowanie krawędzi ekranu (AppBar).
 - **Tryb gry**: dock chowa się przy grach pełnoekranowych.
 - **Skróty** Ctrl+Alt+1…9/0 uruchamiają ikony z docka.
+- **Otwarte programy** bez własnej ikony pokazują się na końcu docka, obok nich przycisk Start.
 - **Lekki**: ok. 1% CPU w spoczynku.
+- **Druga kopia ustawień** w wybranym folderze lub w OneDrive.
+
+### Pulpit, wyspa i pliki (od wersji 1.2)
+
+Wszystko jest domyślnie wyłączone. Włącza się to w Ustawieniach, na stronie „Pulpit, wyspa i pliki”.
+
+- **Wyspa** u góry ekranu: w spoczynku niewidoczna, wysuwa się tylko przy zdarzeniu (powiadomienie Windows, start utworu, głośność, zakończone pobieranie, podłączony lub rozładowany pad, koniec minutnika). W grach pełnoekranowych się nie pokazuje.
+- **Animowany pulpit** z prawdziwymi plikami z pulpitu Windows: foldery, archiwa, kosz i dokumenty w stylu macOS Tahoe otwierają się pod kursorem, programy i skróty są kafelkami macOS. Do tego sprężyste przeciąganie i stosy według rodzaju.
+- **Okna programów jak w macOS**: ten sam pasek z kolorowymi przyciskami zawsze po lewej. Programy, które mają w pasku karty lub wyszukiwarkę (przeglądarki), dostają go nad oknem w swoim kolorze. Działa z zewnątrz, niczego nie wstrzykuje do programów i omija gry. Okna uruchomione jako administrator zostają bez zmian.
+- **Nova Files**: przezroczyste okno plików w stylu macOS: pływający pasek boczny, strona startowa z widżetami, niebieskie foldery, karty, wyszukiwanie, panel informacji, szybki podgląd (spacja) i zwykłe menu Windows. W folderach ze zdjęciami suwak zmienia wielkość miniatur, obraz lub film można jednym kliknięciem ustawić jako tło pulpitu, a pliki ukryte pokazuje Ctrl+H.
+- **Górna belka**: nazwa programu, jednokolorowe ikony zasobnika, sieć, Bluetooth, głośność oraz data i godzina z sekundami. Pasek zadań Windows może być wtedy ukryty.
+- **Animacje okien**: okna wyrastają z docka, przy minimalizacji spływają do niego jak w macOS („dżin”), a przy zamykaniu gasną. Ruch rysuje karta graficzna z pełną częstotliwością monitora. Gry są pomijane.
+- **Szkło w zwykłych oknach**: programy ze standardowym paskiem tytułu stają się lekko przezroczyste, z rozmytym tłem pod spodem. Programy wideo, 3D, gry i okna administratora zostają bez zmian.
+- **Terminal Windows**: kolorowe przyciski, szkło i kolory w stylu macOS. Twoje ustawienia terminala nie są zmieniane i zawsze mają pierwszeństwo.
+- **Okno postępu** kopiowania, przenoszenia i usuwania w stylu macOS, z pauzą i anulowaniem, dla operacji z Nova Files i z pulpitu.
+- **Ekran startowy**: po zalogowaniu zasłania Eksplorator, dopóki pulpit, belka i dok nie są gotowe. Kliknięcie lub Esc zamyka go wcześniej.
+- **Czcionka Inter** w całym NovaDock, a na życzenie także w miejsce Segoe UI w Windows (wymaga zgody administratora i restartu, da się cofnąć).
+- **Zamiana Eksploratora**: jednym przełącznikiem Win+E i zwykłe foldery otwierają się w Nova Files. Działa, dopóki działa NovaDock, i niczego nie zmienia w rejestrze. Panel sterowania, archiwa ZIP, telefony i miejsca sieciowe zostają w Windows.
+- **Baterie** pada, myszy i innych urządzeń w docku i jako krótkie powiadomienie wyspy: DS4Windows, pady XInput, Logitech (odbiornik Bolt), Bluetooth i laptop.
+- **Przezroczysty Eksplorator Windows** bez wstrzykiwania czegokolwiek do systemu.
+
+![Zdarzenia na wyspie](docs/island.png)
+
+![Animowane ikony](docs/icons.png)
 
 ![Dock w spoczynku](docs/dock-idle.png)
 
@@ -57,3 +82,5 @@ Instalator ma też tryby `--silent` i `--uninstall [--silent]`.
 ---
 
 Ikony widoczne na zrzutach ekranu pochodzą z zestawów innych autorów i nie są częścią NovaDock.
+
+Ikony folderów, dokumentów, dysków i programów pochodzą z [MacTahoe icon theme](https://github.com/vinceliuice/MacTahoe-icon-theme) (Vince Liuice, GPL-3.0). Śledzenie odtwarzanej muzyki jest oparte na projekcie Atoll (licencja MIT), kształt znaku na belce z Simple Icons (CC0). Apple i logo Apple są znakami towarowymi Apple Inc.; NovaDock nie jest powiązany z tą firmą. Pełna lista: [THIRD-PARTY.md](src/NovaDock/THIRD-PARTY.md).

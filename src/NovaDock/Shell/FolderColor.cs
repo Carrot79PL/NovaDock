@@ -1,0 +1,69 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace NovaDock;
+
+/// <summary>
+/// The colour somebody gave a folder. It is kept with the folder itself, in a small named stream, so it survives renaming and moving. The read-only mark tells
+/// us to look for it (the same way Windows marks folders with an icon of their own; it does not protect anything), so ordinary folders cost nothing.
+/// </summary>
+static class FolderColor
+{
+    const string Stream = ":NovaDock.Color";
+    public static readonly (string key, string name, Color c)[] All =
+    {
+        (null, "Zwykły (błękitny)", Color.FromRgb(0x6F, 0xB9, 0xE6)), ("red", "Czerwony", Color.FromRgb(0xFE, 0x34, 0x2C)), ("orange", "Pomarańczowy", Color.FromRgb(0xFF, 0x8B, 0x1D)), ("yellow", "Żółty", Color.FromRgb(0xFF, 0xC6, 0x1D)),
+        ("green", "Zielony", Color.FromRgb(0x27, 0xD8, 0x3D)), ("blue", "Niebieski", Color.FromRgb(0x00, 0x6E, 0xFD)), ("purple", "Fioletowy", Color.FromRgb(0xAA, 0x5A, 0xDC)), ("grey", "Grafitowy", Color.FromRgb(0x68, 0x68, 0x68)), ("nord", "Stalowy", Color.FromRgb(0x5A, 0x68, 0x85)),
+    };
+    public static Color Of(string key) { foreach (var x in All) if (x.key == key) return x.c; return All[0].c; }
+
+    public static string Get(string path)
+    {
+        try
+        {
+            if (path == null || path.Length <= 3 || path.StartsWith("::") || (File.GetAttributes(path) & (FileAttributes.ReadOnly | FileAttributes.Directory)) != (FileAttributes.ReadOnly | FileAttributes.Directory) || !File.Exists(path.TrimEnd('\\') + Stream)) return null;
+            var k = File.ReadAllText(path.TrimEnd('\\') + Stream).Trim(); return All.Any(x => x.key == k) ? k : null;
+        }
+        catch { return null; }
+    }
+
+    /// <returns>null, or why it did not work</returns>
+    public static string Set(string path, string key)
+    {
+        path = path.TrimEnd('\\');
+        try
+        {
+            var d = new DirectoryInfo(path); var at = d.LastWriteTimeUtc;
+            if (key != null) { File.WriteAllText(path + Stream, key); d.Attributes |= FileAttributes.ReadOnly; }
+            else { if (File.Exists(path + Stream)) { File.Delete(path + Stream); if (!File.Exists(Path.Combine(path, "desktop.ini"))) d.Attributes &= ~FileAttributes.ReadOnly; } }
+            try { d.LastWriteTimeUtc = at; } catch { } // a colour is not a change of the content
+            return null;
+        }
+        catch (UnauthorizedAccessException) { return "Windows nie pozwala zmienić tego folderu."; }
+        catch (Exception e) { return "Ten dysk nie potrafi zapamiętać koloru folderu (" + e.Message + ")"; }
+    }
+}
+
+/// <summary>A row of coloured dots in a menu, like the tags of the Finder.</summary>
+sealed class SwatchRow : Separator
+{
+    readonly string now; readonly Action<string> pick; readonly Brush ink; int over = -1; const double Step = 25, Left0 = 20, H = 34;
+    public SwatchRow(string now, Brush ink, Action<string> pick) { this.now = now; this.pick = pick; this.ink = ink; Style = null; Template = null; IsHitTestVisible = true; Focusable = false; Cursor = Cursors.Hand; }
+    protected override Size MeasureOverride(Size s) => new(Left0 * 2 + Step * (FolderColor.All.Length - 1), H);
+    int At(Point p) { int i = (int)Math.Round((p.X - Left0) / Step); return i >= 0 && i < FolderColor.All.Length && p.X >= 4 ? i : -1; }
+    protected override void OnMouseMove(MouseEventArgs e) { int i = At(e.GetPosition(this)); if (i == over) return; over = i; ToolTip = i < 0 ? null : FolderColor.All[i].name; InvalidateVisual(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { over = -1; InvalidateVisual(); }
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { int i = At(e.GetPosition(this)); e.Handled = true; if (i < 0) return; for (DependencyObject o = this; o != null; o = LogicalTreeHelper.GetParent(o) ?? VisualTreeHelper.GetParent(o)) if (o is ContextMenu m) { m.IsOpen = false; break; } pick(FolderColor.All[i].key); }
+    protected override void OnRender(DrawingContext dc)
+    {
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        for (int i = 0; i < FolderColor.All.Length; i++)
+        {
+            var (k, _, c) = FolderColor.All[i]; var p = new Point(Left0 + i * Step, H / 2); double r = i == over ? 9 : 7.5; if (k == now) dc.DrawEllipse(null, new Pen(ink, 1.6), p, r + 2.6, r + 2.6);
+            dc.DrawEllipse(new SolidColorBrush(c), new Pen(new SolidColorBrush(Color.FromArgb(60, 0, 0, 0)), 0.8), p, r, r);
+        }
+    }
+}

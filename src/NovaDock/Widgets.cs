@@ -11,8 +11,8 @@ namespace NovaDock;
 static class WidgetArt
 {
     static readonly CultureInfo PL = new("pl-PL");
-    static readonly Typeface Bold = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-    static readonly Typeface Semi = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    static readonly Typeface Bold = new(AppleFont.Ui, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    static readonly Typeface Semi = new(AppleFont.Ui, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
     static ImageSource Make(Action<DrawingContext> draw)
     {
@@ -102,6 +102,27 @@ static class WidgetArt
         });
     }
 
+    /// <summary>Up to four devices as rings, like the widget on a phone; one device gets the whole tile with its percentage.</summary>
+    public static ImageSource Batteries(IReadOnlyList<Battery> all)
+    {
+        return Make(dc =>
+        {
+            Tile(dc, Color.FromRgb(0x2E, 0x33, 0x40), Color.FromRgb(0x14, 0x16, 0x1C));
+            var gf = new Typeface(new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal); int n = Math.Min(4, all.Count);
+            if (n == 0) { Text(dc, "\uE83F", 96, new SolidColorBrush(Color.FromArgb(120, 255, 255, 255)), gf, 128, 128); return; }
+            for (int i = 0; i < n; i++)
+            {
+                var b = all[i]; double r = n == 1 ? 76 : n == 2 ? 42 : 38, w = n == 1 ? 18 : 11; var c = n == 1 ? new Point(128, 128) : n == 2 ? new Point(76 + i * 104, 108) : n == 3 && i == 2 ? new Point(128, 178) : new Point(78 + i % 2 * 100, 78 + i / 2 * 100);
+                dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)), w), c, r, r);
+                double frac = Math.Clamp(b.Percent / 100.0, 0.03, 0.999), a = frac * 2 * Math.PI; var fig = new PathFigure { StartPoint = P(c, 0, r) }; fig.Segments.Add(new ArcSegment(P(c, a, r), new Size(r, r), 0, frac > 0.5, SweepDirection.Clockwise, true));
+                dc.DrawGeometry(null, new Pen(Ring.For(b), w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, new PathGeometry(new[] { fig }));
+                var g = b.Charging ? "\uE945" : b.Glyph; string t = b.Percent < 0 ? "?" : b.Percent == 0 ? "<10%" : b.Percent + "%";
+                if (n == 1) { Text(dc, g, 52, Brushes.White, gf, c.X, c.Y - 18); Text(dc, t, 36, Brushes.White, Bold, c.X, c.Y + 34); }
+                else { Text(dc, g, n == 2 ? 40 : 36, Brushes.White, gf, c.X, c.Y); if (n == 2) Text(dc, t, 34, Brushes.White, Bold, c.X, 196); }
+            }
+        });
+    }
+
     /// <param name="day">true/false from the forecast (sun or moon); null = guess from the clock</param>
     public static ImageSource Weather(int code, double? temp, bool? day = null)
     {
@@ -113,8 +134,8 @@ static class WidgetArt
             var bot = night ? Color.FromRgb(0x10, 0x16, 0x30) : gloomy ? Color.FromRgb(0x3E, 0x52, 0x70) : Color.FromRgb(0x1D, 0x5F, 0xC9);
             if (code >= 95) { top = night ? Color.FromRgb(0x2C, 0x26, 0x48) : Color.FromRgb(0x55, 0x52, 0x78); bot = Color.FromRgb(0x1A, 0x16, 0x2E); }
             Tile(dc, top, bot);
-            Symbol(dc, code, night, new Point(128, code is 45 or 48 or >= 51 ? 76 : 98)); // falling weather needs room above the temperature
-            Text(dc, temp.HasValue ? $"{Math.Round(temp.Value):0}°" : "…", 62, Brushes.White, Bold, 128, 192);
+            bool bare = temp is double.NaN; Symbol(dc, code, night, new Point(128, bare ? 118 : code is 45 or 48 or >= 51 ? 76 : 98)); // falling weather needs room above the temperature
+            if (!bare) Text(dc, temp.HasValue ? $"{Math.Round(temp.Value):0}°" : "…", 62, Brushes.White, Bold, 128, 192);
         });
     }
 
@@ -308,7 +329,13 @@ static class SysStats
         return SHQueryRecycleBin(null, ref q) == 0 ? (q.i64NumItems, q.i64Size) : (-1, 0);
     }
 
-    public static void EmptyRecycleBin(IntPtr owner) => SHEmptyRecycleBin(owner, null, 0); // Windows asks for confirmation
+    /// <summary>Windows asks for confirmation; the progress is ours, read from how much is still in the bin.</summary>
+    public static Task EmptyRecycleBin(IntPtr owner)
+    {
+        var done = new TaskCompletionSource(); var all = RecycleBin().Item1; var j = new FileJob { Verb = FileVerb.Empty, AllItems = all, Begun = false, CanPause = false, CanStop = false }; if (all > 0) FileProgress.Add(j);
+        var t = new Thread(() => { try { SHEmptyRecycleBin(owner, null, 2); } finally { j.Over = true; done.SetResult(); } }) { Name = "empty the bin" }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        if (all > 0) Task.Run(async () => { while (!j.Over) { var n = RecycleBin().Item1; if (n >= 0 && n < all) { j.Items = all - n; j.Begun = true; } await Task.Delay(250); } }); return done.Task;
+    }
 
     [StructLayout(LayoutKind.Sequential)] struct MEMORYSTATUSEX { public uint dwLength, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
     [StructLayout(LayoutKind.Sequential)] struct SHQUERYRBINFO /* x64: natural alignment, 24 bytes */ { public int cbSize; public long i64Size; public long i64NumItems; }

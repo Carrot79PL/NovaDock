@@ -98,14 +98,14 @@ static class IconLoader
         }
     }
 
-    public static ImageSource Shell(string path, int size = 256)
+    public static ImageSource Shell(string path, int size = 256, int flags = 0x1 | 0x4)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
         var iid = typeof(IShellItemImageFactory).GUID;
         if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var f) != 0 || f == null) return null;
         try
         {
-            if (f.GetImage(new SIZE { cx = size, cy = size }, 0x1 | 0x4, out var hbm) != 0 || hbm == IntPtr.Zero) return null;
+            if (f.GetImage(new SIZE { cx = size, cy = size }, flags, out var hbm) != 0 || hbm == IntPtr.Zero) return null;
             try { return FromHBitmap(hbm); } finally { DeleteObject(hbm); }
         }
         finally { Marshal.ReleaseComObject(f); }
@@ -120,18 +120,12 @@ static class IconLoader
             var s = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(hbm, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             s.Freeze(); return s;
         }
+        // ask GDI for top-down rows: the DIBSECTION header claims "bottom-up" for icons and thumbnails alike, which turned photos upside down
+        stride = w * 4;
         var buf = new byte[stride * h];
-        Marshal.Copy(ds.dsBm.bmBits, buf, 0, buf.Length);
-        if (ds.dsBmih.biHeight > 0) // bottom-up DIB
-        {
-            var row = new byte[stride];
-            for (int y = 0; y < h / 2; y++)
-            {
-                Buffer.BlockCopy(buf, y * stride, row, 0, stride);
-                Buffer.BlockCopy(buf, (h - 1 - y) * stride, buf, y * stride, stride);
-                Buffer.BlockCopy(row, 0, buf, (h - 1 - y) * stride, stride);
-            }
-        }
+        var bi = new BITMAPINFOHEADER { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
+        var dc = GetDC(IntPtr.Zero);
+        try { GetDIBits(dc, hbm, 0, (uint)h, buf, ref bi, 0); } finally { ReleaseDC(IntPtr.Zero, dc); }
         bool anyAlpha = false;
         for (int i = 3; i < buf.Length; i += 4) if (buf[i] != 0) { anyAlpha = true; break; }
         if (!anyAlpha) for (int i = 3; i < buf.Length; i += 4) buf[i] = 255;
@@ -149,7 +143,7 @@ static class IconLoader
             dc.DrawRoundedRectangle(g, null, new Rect(16, 16, 224, 224), 52, 52);
             var t = string.IsNullOrWhiteSpace(label) ? "?" : label.Trim()[..1].ToUpperInvariant();
             var ft = new FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 130, Brushes.White, 1.0);
+                new Typeface(AppleFont.Ui, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 130, Brushes.White, 1.0);
             dc.DrawText(ft, new Point(128 - ft.Width / 2, 128 - ft.Height / 2));
         }
         var rtb = new RenderTargetBitmap(256, 256, 96, 96, PixelFormats.Pbgra32);
@@ -169,5 +163,8 @@ static class IconLoader
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
     static extern int SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory ppv);
     [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int c, out DIBSECTION ds);
+    [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr hbm, uint start, uint lines, byte[] bits, ref BITMAPINFOHEADER bi, uint usage);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
 }

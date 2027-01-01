@@ -15,7 +15,7 @@ namespace NovaDock;
 /// Settings in the spirit of macOS System Settings: translucent sidebar with coloured icons, pages made of rounded cards,
 /// switches and pop-up buttons. Every change is applied to the running dock immediately (the dock is the preview) and saved.
 /// </summary>
-public class SettingsWindow : Window
+public partial class SettingsWindow : Window
 {
     readonly DockWindow host;
     readonly ConfigStore store;
@@ -63,6 +63,7 @@ public class SettingsWindow : Window
         ("Wygląd doku", "", Color.FromRgb(0xFF, 0x9F, 0x0A), BackgroundPage),
         ("Podpisy", "", Color.FromRgb(0x8E, 0x8E, 0x93), LabelsPage),
         ("Motywy", "", Color.FromRgb(0xFF, 0x37, 0x5F), ThemesPage),
+        ("Pulpit, wyspa i pliki", "\uE790", Color.FromRgb(0x5E, 0x5C, 0xE6), ShellPage),
         ("Kopie i import", "", Color.FromRgb(0x30, 0xB0, 0x50), BackupPage),
     };
 
@@ -73,7 +74,7 @@ public class SettingsWindow : Window
         Title = $"NovaDock – ustawienia ({host.DockName})";
         Width = 940; Height = 700; MinWidth = 780; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); FontSize = 13;
+        FontFamily = AppleFont.Ui; FontSize = 13;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/NovaDock;component/MacTheme.xaml") });
         Background = Brushes.Transparent;
         Palette();
@@ -195,7 +196,7 @@ public class SettingsWindow : Window
         return panel;
     }
 
-    void ShowPage(int i)
+    public void ShowPage(int i)
     {
         building = true;
         pageIndex = i;
@@ -349,7 +350,7 @@ public class SettingsWindow : Window
         Check(p, "Zawsze na wierzchu innych okien", () => Cfg.AlwaysOnTop, v => Cfg.AlwaysOnTop = v);
         Combo(p, "Chowanie doka", new[] { ("Off", "Nie chowaj"), ("Smart", "Inteligentne – chowaj, gdy zasłania okno"), ("Always", "Zawsze chowaj, pokazuj przy krawędzi") },
             () => Cfg.AutoHide, v => Cfg.AutoHide = v);
-        Slider(p, "Opóźnienie chowania", 0, 3000, () => Cfg.HideDelayMs, v => Cfg.HideDelayMs = v, " ms", 50);
+        Slider(p, "Opóźnienie chowania", 0, 10000, () => Cfg.HideDelayMs, v => Cfg.HideDelayMs = v, " ms", 100);
         Check(p, "Rezerwuj miejsce przy krawędzi (zmaksymalizowane okna nie wchodzą pod dok)", () => Cfg.ReserveEdge, v => Cfg.ReserveEdge = v);
         Foot("Ukryty dok wysuwa się, gdy dotkniesz myszą krawędzi ekranu. Rezerwacja miejsca działa tylko, gdy chowanie jest wyłączone.");
         Check(p, "Tryb gry – ukryj dok, gdy gra lub film działa na pełnym ekranie", () => Cfg.GameMode, v => Cfg.GameMode = v);
@@ -379,6 +380,7 @@ public class SettingsWindow : Window
             Cfg.IconSize = v; Cfg.ZoomSize = Math.Round(v * ratio);
         }, " px");
         Slider(p, "Odstęp między ikonami", 0, 40, () => Cfg.Spacing, v => Cfg.Spacing = v, " px");
+        if (host.IsMain) { Check(p, "Pokazuj otwarte programy, których nie ma w doku", () => Cfg.ShowOpen, v => { Cfg.ShowOpen = v; host.RefreshOpen(); }); Check(p, "Ikona Start", () => host.HasStart, v => host.HasStart = v); }
         Check(p, "Kropka pod uruchomionymi programami", () => Cfg.ShowRunning, v => Cfg.ShowRunning = v);
         Header(p, "Uruchomione programy");
         Check(p, "Podglądy okien po najechaniu na ikonę", () => Cfg.WindowPreviews, v => Cfg.WindowPreviews = v);
@@ -434,7 +436,7 @@ public class SettingsWindow : Window
         var fonts = new ComboBox { Padding = new Thickness(6, 3, 6, 3), MaxDropDownHeight = 420 };
         fonts.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
         var names = Fonts.SystemFontFamilies.Select(f => f.Source).Distinct().OrderBy(n => n).ToList();
-        foreach (var n in names) fonts.Items.Add(new ComboBoxItem { Content = n, FontFamily = new FontFamily(n), FontSize = 15, Tag = n });
+        foreach (var n in names) fonts.Items.Add(new ComboBoxItem { Content = n, FontFamily = AppleFont.Of(n), FontSize = 15, Tag = n });
         fonts.SelectedIndex = Math.Max(0, names.IndexOf(Cfg.FontFamily));
         fonts.SelectionChanged += (_, _) => { if (building) return; Cfg.FontFamily = (string)((ComboBoxItem)fonts.SelectedItem).Tag; Apply(); };
         Add(Row("Czcionka", fonts));
@@ -501,6 +503,51 @@ public class SettingsWindow : Window
         open.Click += (_, _) => Process.Start("explorer.exe", $"\"{store.Dir}\"");
         Add(open);
 
+        Header(p, "Dodatkowa kopia w innym miejscu");
+        var oneRoot = ExtraBackup.OneDriveRoot();
+        var one = new CheckBox { IsChecked = ExtraBackup.UseOneDrive, IsEnabled = oneRoot != null || ExtraBackup.UseOneDrive };
+        Add(Row(oneRoot != null ? "Kopia w OneDrive" : "Kopia w OneDrive (nie znaleziono OneDrive na tym komputerze)", one));
+        var folderText = new TextBlock { Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0) };
+        var pick = new Button { Content = "Wybierz…", Padding = new Thickness(14, 4, 14, 4) };
+        var off = new Button { Content = "Wyłącz", Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(8, 0, 0, 0) };
+        Add(Row("Kopia na innym dysku", new StackPanel { Orientation = Orientation.Horizontal, Children = { folderText, pick, off } }));
+        var now = new Button { Content = "Zrób kopię teraz", Padding = new Thickness(14, 4, 14, 4) };
+        var back = new Button { Content = "Przywróć z tej kopii…", Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(8, 0, 0, 0) };
+        Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { now, back } });
+        Foot("");
+        var info = (TextBlock)page.Children[^1];
+        void Fill()
+        {
+            bool any = ExtraBackup.Places().Count > 0;
+            folderText.Text = ExtraBackup.Folder == "" ? "wyłączona" : ExtraBackup.Folder;
+            folderText.ToolTip = ExtraBackup.Folder == "" ? null : ExtraBackup.Folder;
+            off.IsEnabled = ExtraBackup.Folder != ""; now.IsEnabled = back.IsEnabled = any;
+            var t = "Kopia obejmuje wszystkie doki, ikony stron i Twoje motywy. Odświeża się sama po każdej zmianie, a w podfolderze „historia” zostaje jeden plik na każdy dzień ze zmianami (30 ostatnich).";
+            if (ExtraBackup.UseOneDrive && !ExtraBackup.OneDriveRunning()) t += "\n\nUwaga: OneDrive nie jest teraz uruchomiony. Kopia leży w jego folderze na tym komputerze i trafi do chmury dopiero po włączeniu OneDrive.";
+            if (ExtraBackup.Folder != "" && ExtraBackup.SameDisk(ExtraBackup.Folder)) t += "\n\nUwaga: wybrany folder jest na tym samym dysku co ustawienia, więc nie ochroni ich przed awarią dysku.";
+            if (ExtraBackup.Status != "") t += "\n\n" + ExtraBackup.Status;
+            info.Text = t;
+        }
+        Fill();
+        Action done = () => Dispatcher.BeginInvoke(Fill);
+        info.Loaded += (_, _) => { ExtraBackup.Changed -= done; ExtraBackup.Changed += done; };
+        info.Unloaded += (_, _) => ExtraBackup.Changed -= done;
+        one.Click += (_, _) => { ExtraBackup.SetOneDrive(one.IsChecked == true); Fill(); };
+        off.Click += (_, _) => { ExtraBackup.SetFolder(""); Fill(); };
+        pick.Click += (_, _) =>
+        {
+            var d = new OpenFolderDialog { Title = "Wybierz folder na kopię (najlepiej na innym dysku)" };
+            if (d.ShowDialog() != true) return;
+            if (ExtraBackup.SetFolder(d.FolderName) is string err) MessageBox.Show(err, "NovaDock");
+            Fill();
+        };
+        now.Click += (_, _) => ExtraBackup.Request();
+        back.Click += (_, _) =>
+        {
+            var d = new OpenFileDialog { Filter = "Ustawienia NovaDock|*.json", InitialDirectory = ExtraBackup.Places().FirstOrDefault(System.IO.Directory.Exists) ?? "" };
+            if (d.ShowDialog() == true) ImportFile(d.FileName);
+        };
+
         Header(p, "Eksport i import");
         Foot("Eksport zapisuje w jednym pliku cały dok: ikony, położenie i wygląd. Taki plik możesz przenieść na inny komputer.");
         var exp = new Button { Content = "Eksportuj ustawienia…", Padding = new Thickness(14, 4, 14, 4) };
@@ -513,12 +560,17 @@ public class SettingsWindow : Window
         imp.Click += (_, _) =>
         {
             var d = new OpenFileDialog { Filter = "Ustawienia NovaDock|*.json" };
-            if (d.ShowDialog() != true) return;
-            if (!ConfigStore.TryRead(d.FileName, out var c)) { MessageBox.Show("To nie jest poprawny plik ustawień NovaDock.", "NovaDock"); return; }
-            if (MessageBox.Show($"Zastąpić obecny dok ustawieniami z pliku ({c.Items.Count} elementów)?\nObecne ustawienia zostaną w kopiach zapasowych.", "NovaDock", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-            host.ReplaceConfig(c); BuildUi(pageIndex);
+            if (d.ShowDialog() == true) ImportFile(d.FileName);
         };
         Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { exp, imp } });
         return p;
+    }
+
+    void ImportFile(string file)
+    {
+        if (!ConfigStore.TryRead(file, out var c)) { MessageBox.Show("To nie jest poprawny plik ustawień NovaDock.", "NovaDock"); return; }
+        if (MessageBox.Show($"Zastąpić obecny dok ustawieniami z pliku ({c.Items.Count} elementów)?\nObecne ustawienia zostaną w kopiach zapasowych.", "NovaDock", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        ExtraBackup.BringIcons(c, ExtraBackup.RootOf(file));
+        host.ReplaceConfig(c); BuildUi(pageIndex);
     }
 }

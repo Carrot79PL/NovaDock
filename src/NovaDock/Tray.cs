@@ -13,6 +13,8 @@ static class Tray
         if (icon != null) return;
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add("Pokaż / ukryj doki", null, (_, _) => DockWindow.ToggleAll());
+        menu.Items.Add("Nova Files", null, (_, _) => FileOps.StartFiles("home:", ShellHost.Dir));
+        menu.Items.Add("Pulpit, wyspa i pliki…", null, (_, _) => DockWindow.All.FirstOrDefault()?.OpenSettings(SettingsWindow.ShellPageIndex));
         menu.Items.Add("Ustawienia…", null, (_, _) => DockWindow.All.FirstOrDefault()?.OpenSettings());
         var auto = new WF.ToolStripMenuItem("Uruchamiaj razem z Windows") { CheckOnClick = true };
         auto.Click += (_, _) => DockWindow.SetAutostart(auto.Checked);
