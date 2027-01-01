@@ -60,7 +60,7 @@ static class FilesApp
             {
                 using var s = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await s.WaitForConnectionAsync(); using var r = new StreamReader(s); var p = await r.ReadLineAsync();
-                if (p == "cool:") Leave(); else if (p?.StartsWith("warm:") == true) Stay(p[5..]); else if (!string.IsNullOrWhiteSpace(p)) { Cfg = ShellConfig.Load(Dir); var w = new FilesWindow(p); w.Show(); w.Topmost = true; w.Topmost = false; SN.Front(w.hwnd); w.Activate(); }
+                if (p == "cool:") Leave(); else if (p?.StartsWith("warm:") == true) Stay(p[5..]); else if (!string.IsNullOrWhiteSpace(p)) { Cfg = ShellConfig.Load(Dir); var w = p == "bin:" ? Application.Current.Windows.OfType<FilesWindow>().FirstOrDefault(x => x.Turn(p)) : null; if (w == null) { w = new FilesWindow(p); w.Show(); } w.Topmost = true; w.Topmost = false; SN.Front(w.hwnd); w.Activate(); }
             }
             catch (IOException) { await Task.Delay(200); }
     }
@@ -297,6 +297,11 @@ public partial class FilesWindow : Window
     bool Here(Border b) => tab != null && string.Equals((string)b.Tag, Cur, StringComparison.OrdinalIgnoreCase);
 
     // ---------- navigation ----------
+    /// <summary>Shows the tab with this place when the window has one (there is only one bin, so one window of it is enough).</summary>
+    public bool Turn(string p)
+    {
+        if (!IsVisible || tabs.FirstOrDefault(x => x.Path == p) is not { } t) return false; if (t != tab) { tab = t; Enter(0); } if (SN.IsIconic(hwnd)) SN.ShowWindow(hwnd, 9); return true;
+    }
     void NewTab(string p) { tab = new FilesTab { Path = p }; tabs.Add(tab); Enter(0); }
     void CloseTab(FilesTab t) { int i = tabs.IndexOf(t); tabs.Remove(t); if (tabs.Count == 0) { Close(); return; } if (t == tab) { tab = tabs[Math.Min(i, tabs.Count - 1)]; Enter(0); } else Tabs(); }
     void Go(string p) { if (string.Equals(p, Cur, StringComparison.OrdinalIgnoreCase)) { _ = Load(false); return; } tab.Back.Push(Cur); tab.Fwd.Clear(); tab.Path = p; Enter(1); }

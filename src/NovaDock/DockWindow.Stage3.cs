@@ -68,10 +68,7 @@ public partial class DockWindow
         var path = IconLoader.Expand(s.Item.Path);
         if (KeyOf(s.Item) != null)
         {
-            var wins = WindowsOf(s);
             cm.Items.Add(MI("Nowe okno (nowa instancja)", () => Launch(s)));
-            if (wins.Count > 0)
-                cm.Items.Add(MI(wins.Count == 1 ? "Zamknij okno" : $"Zamknij wszystkie okna ({wins.Count})", () => { foreach (var w in wins) Win.PostMessage(w.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); }));
         }
         if (Directory.Exists(path))
         {

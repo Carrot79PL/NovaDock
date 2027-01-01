@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="Ikona NovaDock">
+
 # NovaDock
 
 Darmowy dock dla Windows 11 w stylu macOS: zamiennik ObjectDock, który nie gubi ustawień.

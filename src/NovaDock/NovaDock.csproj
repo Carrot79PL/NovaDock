@@ -8,9 +8,10 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>NovaDock</AssemblyName>
+    <ApplicationIcon>NovaDock.ico</ApplicationIcon>
     <RootNamespace>NovaDock</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.3.5</Version>
+    <Version>1.3.6</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ServerGarbageCollection>false</ServerGarbageCollection>

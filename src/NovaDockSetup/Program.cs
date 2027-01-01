@@ -12,7 +12,7 @@ namespace NovaDockSetup;
 static class Program
 {
     const string Name = "NovaDock";
-    const string Version = "1.3.5";
+    internal const string Version = "1.3.6";
     const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\NovaDock";
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
     static readonly string Exe = Path.Combine(Dir, "NovaDock.exe");
@@ -68,6 +68,7 @@ static class Program
         status("Tworzenie skrótów…");
         Shortcut(StartLnk);
         if (desktop) Shortcut(DeskLnk); else File.Delete(DeskLnk);
+        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // icons may have changed: Windows forgets the old pictures
 
         status("Rejestracja w Aplikacjach…");
         using (var k = Registry.CurrentUser.CreateSubKey(UninstKey))
@@ -115,6 +116,7 @@ static class Program
         }
     }
 
+    [System.Runtime.InteropServices.DllImport("shell32.dll")] static extern void SHChangeNotify(int ev, int flags, IntPtr a, IntPtr b);
     static void Shortcut(string lnk)
     {
         dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -136,28 +138,29 @@ class SetupForm : Form
 {
     public SetupForm()
     {
-        Text = "Instalator NovaDock"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 10);
-        ClientSize = new Size(460, 270); BackColor = Color.White;
-        var title = new Label { Text = "NovaDock 1.2", Font = new Font("Segoe UI", 16, FontStyle.Bold), Location = new Point(24, 18), AutoSize = true };
+        Text = "Instalator NovaDock"; try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { } FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
+        StartPosition = FormStartPosition.CenterScreen; SuspendLayout(); AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 10);
+        ClientSize = new Size(500, 270); BackColor = Color.White;
+        var title = new Label { Text = "NovaDock " + Program.Version, Font = new Font("Segoe UI", 16, FontStyle.Bold), Location = new Point(24, 18), AutoSize = true };
         var info = new Label { Text = "Instalacja dla bieżącego użytkownika (bez uprawnień administratora).\nTwoje ustawienia i motywy zostaną zachowane.",
-            Location = new Point(26, 58), Size = new Size(420, 44), ForeColor = Color.DimGray };
+            Location = new Point(26, 58), AutoSize = true, ForeColor = Color.DimGray };
         var desk = new CheckBox { Text = "Skrót na pulpicie", Checked = true, Location = new Point(28, 110), AutoSize = true };
         var auto = new CheckBox { Text = "Uruchamiaj razem z Windows", Checked = true, Location = new Point(28, 138), AutoSize = true };
         var run = new CheckBox { Text = "Uruchom NovaDock po instalacji", Checked = true, Location = new Point(28, 166), AutoSize = true };
         var status = new Label { Location = new Point(26, 222), Size = new Size(260, 24), ForeColor = Color.DimGray };
-        var go = new Button { Text = "Zainstaluj", Location = new Point(340, 216), Size = new Size(96, 34) };
+        var go = new Button { Text = "Zainstaluj", Location = new Point(372, 216), Size = new Size(104, 34) }; bool done = false;
         go.Click += (_, _) =>
         {
+            if (done) { Close(); return; }
             go.Enabled = desk.Enabled = auto.Enabled = run.Enabled = false;
             try
             {
                 Program.Install(desk.Checked, auto.Checked, run.Checked, s => { status.Text = s; status.Refresh(); });
-                go.Text = "Zamknij"; go.Enabled = true; go.Click += (_, _) => Close();
+                go.Text = "Zamknij"; go.Enabled = done = true;
             }
             catch (Exception e) { status.Text = "Błąd: " + e.Message; go.Enabled = true; }
         };
         Controls.AddRange([title, info, desk, auto, run, status, go]);
-        AcceptButton = go;
+        AcceptButton = go; ResumeLayout(false); PerformLayout();
     }
 }

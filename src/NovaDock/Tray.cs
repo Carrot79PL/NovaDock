@@ -23,7 +23,7 @@ static class Tray
         menu.Items.Add(new WF.ToolStripSeparator());
         menu.Items.Add("Zamknij NovaDock", null, (_, _) => DockWindow.ExitAll());
         System.Drawing.Icon ico;
-        try { ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) ?? System.Drawing.SystemIcons.Application; }
+        try { ico = System.Drawing.Icon.ExtractIcon(Environment.ProcessPath, 0, WF.SystemInformation.SmallIconSize.Width) ?? System.Drawing.SystemIcons.Application; }
         catch { ico = System.Drawing.SystemIcons.Application; }
         icon = new WF.NotifyIcon { Icon = ico, Text = "NovaDock", ContextMenuStrip = menu, Visible = true };
         icon.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) DockWindow.All.FirstOrDefault()?.OpenSettings(); };

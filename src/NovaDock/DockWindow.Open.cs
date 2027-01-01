@@ -86,7 +86,19 @@ public partial class DockWindow
         var w = WindowsOf(s); cm.Items.Add(new MenuItem { Header = s.Item.Label, IsEnabled = false, FontWeight = FontWeights.SemiBold }); var fg = Win.GetForegroundWindow();
         foreach (var x in w.Take(15)) { var m = MI((x.Title.Length > 60 ? x.Title[..60] + "…" : x.Title).Replace("_", "__"), () => Bring(x.Handle)); m.IsChecked = x.Handle == fg; cm.Items.Add(m); }
         cm.Items.Add(new Separator()); cm.Items.Add(MI("Nowe okno", () => Launch(s))); cm.Items.Add(MI("Zatrzymaj w doku" + (Cfg.Locked ? " (dok jest zablokowany)" : ""), () => { int at = ItemAt(view.Slots.IndexOf(s)); Cfg.Items.Insert(at, s.Item); order.Remove((string)s.State); temps.Remove((string)s.State); PlaceTemps(); view.Slots.Insert(Math.Min(at, view.Slots.Count), new Slot { Item = s.Item, Image = s.Image }); Changed(); RefreshOpen(); }, !Cfg.Locked));
-        cm.Items.Add(MI("Ukryj", () => { foreach (var x in w) Win.ShowWindow(x.Handle, 6); })); cm.Items.Add(MI("Zakończ", () => { foreach (var x in w) Win.PostMessage(x.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); })); cm.Items.Add(new Separator());
+        cm.Items.Add(MI("Ukryj", () => { foreach (var x in w) Win.ShowWindow(x.Handle, 6); })); AddClose(cm, w);
+    }
+    /// <summary>Always the last entry: closes the program, also when it is minimised.</summary>
+    static void AddClose(ContextMenu cm, List<OpenApps.Win_> w)
+    {
+        if (w.Count == 0) return; cm.Items.Add(new Separator()); cm.Items.Add(MI(w.Count == 1 ? "Zamknij" : $"Zamknij wszystkie okna ({w.Count})", () => { foreach (var x in w) Win.PostMessage(x.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); }));
+    }
+    /// <summary>For tests: writes the menus of running programs and of the dock itself to menu.log; "--debug-menu NAME" also presses the last entry of that program.</summary>
+    void MenuLog(string press)
+    {
+        string All_(ContextMenu m) => string.Join(" | ", m.Items.OfType<object>().Select(i => i is MenuItem x ? x.Header + (x.IsEnabled ? "" : " (off)") : "-")); var l = new List<string> { "DOCK: " + All_(BuildMenu(null)) };
+        foreach (var s in view.Slots.Where(x => x != line && (x.Temp || WindowsOf(x).Count > 0)).ToList()) { var m = BuildMenu(s); l.Add((s.Temp ? "OPEN " : "PINNED ") + s.Item.Label + ": " + All_(m)); if (press != null && s.Item.Label == press) { ((MenuItem)m.Items[^1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); l.Add("pressed " + ((MenuItem)m.Items[^1]).Header); } }
+        foreach (var s in view.Slots.Where(x => !x.Temp && WindowsOf(x).Count == 0).Take(3)) l.Add("IDLE " + s.Item.Label + ": " + All_(BuildMenu(s))); File.WriteAllLines(Path.Combine(store.Dir, "menu.log"), l);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, int f, IntPtr e);

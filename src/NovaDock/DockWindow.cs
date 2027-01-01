@@ -92,6 +92,7 @@ public partial class DockWindow : Window
             return;
         }
         if (args.Contains("--settings")) OpenSettings();
+        if (args.Contains("--debug-menu")) { int mi = Array.IndexOf(args, "--debug-menu"); var mt = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) }; mt.Tick += (_, _) => { mt.Stop(); MenuLog(mi + 1 < args.Length ? args[mi + 1] : null); }; mt.Start(); }
         int al = Array.IndexOf(args, "--add-link"); // test hook / scripting: NovaDock --add-link https://...
         if (al >= 0 && al + 1 < args.Length) AddLink(args[al + 1]);
         // scripting: NovaDock --add-item PATH LABEL [AFTER-LABEL] (ignores the lock; skips if PATH is already in the dock)
@@ -309,8 +310,22 @@ public partial class DockWindow : Window
 
     public void ShowMenu(Slot s)
     {
+        var cm = BuildMenu(s);
+        Activate();
+        cm.PlacementTarget = view;
+        cm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        if (Cfg.Locked)
+            foreach (var mi in cm.Items.OfType<MenuItem>())
+                if (mi.Header is string hd && (hd.StartsWith("Dodaj") || hd.StartsWith("Wstaw") || hd.StartsWith("Usuń z"))) mi.IsEnabled = false;
+        TrackMenu(cm);
+        cm.IsOpen = true;
+    }
+
+    /// <summary>The menu of an icon, or of the dock itself (null). The last entry of a running program closes that program; NovaDock is closed from the menu with the apple or from its tray icon.</summary>
+    ContextMenu BuildMenu(Slot s)
+    {
         var cm = new ContextMenu();
-        if (s?.Temp == true) { if (s != line) TempMenu(cm, s); s = null; }
+        if (s?.Temp == true) { if (s != line) { TempMenu(cm, s); return cm; } s = null; }
         if (s != null)
         {
             var it = s.Item;
@@ -380,17 +395,9 @@ public partial class DockWindow : Window
         var auto = new MenuItem { Header = "Uruchamiaj razem z Windows", IsCheckable = true, IsChecked = IsAutostart() };
         auto.Click += (_, _) => SetAutostart(auto.IsChecked);
         cm.Items.Add(auto);
-        cm.Items.Add(new Separator());
-        cm.Items.Add(MI("Zamknij NovaDock", ExitAll));
-
-        Activate();
-        cm.PlacementTarget = view;
-        cm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-        if (Cfg.Locked)
-            foreach (var mi in cm.Items.OfType<MenuItem>())
-                if (mi.Header is string hd && (hd.StartsWith("Dodaj") || hd.StartsWith("Wstaw") || hd.StartsWith("Usuń z"))) mi.IsEnabled = false;
-        TrackMenu(cm);
-        cm.IsOpen = true;
+        if (s != null) AddClose(cm, WindowsOf(s));
+        else if (ShellHost.Cfg is { HideTaskbar: true, MenuBar: false }) { cm.Items.Add(new Separator()); cm.Items.Add(MI("Zamknij NovaDock", ExitAll)); } // no tray and no bar: there must be a way out
+        return cm;
     }
 
     void EditItem(Slot s)

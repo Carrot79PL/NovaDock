@@ -34,7 +34,7 @@ static class Program
             ExtraBackup.Flush();
             return ExtraBackup.RunNow() ? 0 : 1;
         }
-        bool snapshot = args.Contains("--snapshot");
+        bool snapshot = args.Contains("--snapshot") || args.Contains("--debug-menu"); // tests that may stand beside the running dock
         using var mtx = new Mutex(true, "NovaDock.SingleInstance", out bool created);
         if (!created && !snapshot) return 0;
 

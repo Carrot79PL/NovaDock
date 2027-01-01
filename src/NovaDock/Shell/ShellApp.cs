@@ -166,6 +166,9 @@ public class ShellApp
     }
 
     public const string SettingsEvent = "NovaDock.OpenShellSettings";
+    /// <summary>Asks the dock to close everything; it gives the taskbar and the desktop of Windows back.</summary>
+    public void Quit() { if (EventWaitHandle.TryOpenExisting(QuitEvent, out var h)) { h.Set(); h.Dispose(); } else Application.Current.Shutdown(); }
+    public const string QuitEvent = "NovaDock.Quit";
     public void OpenSettings() { if (EventWaitHandle.TryOpenExisting(SettingsEvent, out var h)) { h.Set(); h.Dispose(); } }
 }
 
@@ -180,6 +183,7 @@ static class ShellHost
     {
         dir = configDir; cfg = ShellConfig.Load(dir);
         NativeIcons.Restore(dir); if (!cfg.HideTaskbar) WinTaskbar.Restore(dir);  // left hidden by a power cut or a kill
+        var quit = new EventWaitHandle(false, EventResetMode.AutoReset, ShellApp.QuitEvent); ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => Application.Current?.Dispatcher.BeginInvoke(DockWindow.ExitAll), null, -1, true);
         var ev = new EventWaitHandle(false, EventResetMode.AutoReset, ShellApp.SettingsEvent);
         ThreadPool.RegisterWaitForSingleObject(ev, (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => DockWindow.All.FirstOrDefault()?.OpenSettings(SettingsWindow.ShellPageIndex)), null, -1, false);
         var w = new FileSystemWatcher(dir, "shell.json") { EnableRaisingEvents = true };

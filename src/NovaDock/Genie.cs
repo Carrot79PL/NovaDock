@@ -69,7 +69,7 @@ static class Genie
     /// <summary>Off while ours are on, or both would be seen at once. Only for this session of Windows: the user's own choice stays written in the registry and comes back from there.</summary>
     public static void Quiet(bool on)
     {
-        if (!on && (ShellTest.On || Environment.GetCommandLineArgs().Contains("--shell-restore")) && Mutex.TryOpenExisting("NovaDock.SingleInstance", out var dock)) { dock.Dispose(); return; } // a test, or tidying up, next to a dock that is running: it wants it off
+        if (!on && (ShellTest.On || Environment.GetCommandLineArgs().Any(a => a is "--shell-restore" or "--debug-menu")) && Mutex.TryOpenExisting("NovaDock.SingleInstance", out var dock)) { dock.Dispose(); return; } // a test, or tidying up, next to a dock that is running: it wants it off
         Set(!on && (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop\WindowMetrics", "MinAnimate", "1") as string) != "0");
     }
     static void Set(bool on) { if (Environment.GetCommandLineArgs().Contains("--snapshot")) return; var a = new ANIM { size = 8 }; SystemParametersInfo(0x48, 8, ref a, 0); if (a.on != 0 == on) return; a = new ANIM { size = 8, on = on ? 1 : 0 }; SystemParametersInfo(0x49, 8, ref a, 0); }

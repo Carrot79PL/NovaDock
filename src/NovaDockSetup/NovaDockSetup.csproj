@@ -6,7 +6,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>NovaDockSetup</AssemblyName>
-    <Version>1.3.5</Version>
+    <ApplicationIcon>NovaDock.ico</ApplicationIcon>
+    <Version>1.3.6</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>pl;en</SatelliteResourceLanguages>
   </PropertyGroup>
