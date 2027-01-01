@@ -84,3 +84,7 @@ Instalator ma też tryby `--silent` i `--uninstall [--silent]`.
 Ikony widoczne na zrzutach ekranu pochodzą z zestawów innych autorów i nie są częścią NovaDock.
 
 Ikony folderów, dokumentów, dysków i programów pochodzą z [MacTahoe icon theme](https://github.com/vinceliuice/MacTahoe-icon-theme) (Vince Liuice, GPL-3.0). Śledzenie odtwarzanej muzyki jest oparte na projekcie Atoll (licencja MIT), kształt znaku na belce z Simple Icons (CC0). Apple i logo Apple są znakami towarowymi Apple Inc.; NovaDock nie jest powiązany z tą firmą. Pełna lista: [THIRD-PARTY.md](src/NovaDock/THIRD-PARTY.md).
+
+## Licencja
+
+NovaDock jest dostępny na licencji [GNU GPL 3.0](LICENSE): można go używać, zmieniać i udostępniać. Kto udostępnia innym program lub jego zmienioną wersję, robi to na tej samej licencji i razem z kodem źródłowym. Użyte w nim prace innych autorów zachowują swoje licencje, wymienione w [THIRD-PARTY.md](src/NovaDock/THIRD-PARTY.md).
