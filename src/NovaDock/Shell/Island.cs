@@ -121,9 +121,9 @@ public class Island : Window
     // ---------- what happens around ----------
     void Second()
     {
-        media.Poll(); _ = Toasts();
+        if (!gone) media.Poll(); _ = Toasts();
         bool fs = !ShellTest.On && SN.Fullscreen(DockWindow.FindScreen(Cfg.Monitor).Bounds);
-        if (fs != gone) { gone = fs; if (fs) { notice = null; open = false; vis.Jump(0); resting = true; Hide(); } }
+        if (fs != gone) { gone = fs; if (fs) { notice = null; open = false; vis.Jump(0); resting = true; Hide(); fast.Stop(); } else fast.Start(); }
         if (gone) return; if (!ready) { Opacity = 0; Show(); Opacity = 1; return; } // started during a game
         if (timerEnd is { } end && DateTime.Now >= end)
         {

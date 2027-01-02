@@ -33,7 +33,17 @@ sealed class ExplorerTakeover : IDisposable
     {
         this.dir = dir; var ready = new TaskCompletionSource<Dispatcher>(); var t = new Thread(() => { ready.SetResult(Dispatcher.CurrentDispatcher); Dispatcher.Run(); }) { IsBackground = true, Name = "explorer" }; t.SetApartmentState(ApartmentState.STA); t.Start(); com = ready.Task.Result;
         SN.EnumWindows((h, _) => { if (SN.IsWindowVisible(h) && SN.ClassOf(h) == "CabinetWClass") seen.Add(h); return true; }, IntPtr.Zero); // windows already open stay as they are; Explorer also keeps a hidden one ready, that one counts as new
-        cb = OnShow; hook = SN.SetWinEventHook(0x8000, 0x8003, IntPtr.Zero, cb, 0, 0, 2); Look(); look = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Look(), ui);
+        cb = OnShow; hook = SN.SetWinEventHook(0x8000, 0x8003, IntPtr.Zero, cb, 0, 0, 2); Look(); look = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Look(), ui); Warm();
+    }
+    /// <summary>A game gets the memory of the waiting Nova Files; windows that are open stay and only rest. Afterwards it waits again.</summary>
+    public void Game(bool on)
+    {
+        rest?.Stop(); rest = null; if (!on) { if (rested) Warm(); rested = false; return; }
+        rest = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; rest.Tick += (_, _) => { rest?.Stop(); rest = null; rested = true; Task.Run(() => FilesApp.Ask("rest:")); }; rest.Start();
+    }
+    DispatcherTimer rest; bool rested;
+    void Warm()
+    {
         try { var psi = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = false }; foreach (var a in new[] { "--files", "warm:", "--parent", Environment.ProcessId.ToString(), "--config-dir", dir }) psi.ArgumentList.Add(a); Process.Start(psi)?.Dispose(); } catch { }
     }
 

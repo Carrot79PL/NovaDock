@@ -14,7 +14,7 @@ public partial class DockWindow
 
     void InitOpen()
     {
-        openTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => { openTimer.Stop(); RefreshOpen(); }, Dispatcher); openTimer.Stop();
+        openTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => { openTimer.Stop(); if (!gameHidden) RefreshOpen(); }, Dispatcher); openTimer.Stop();
         Genie.RestoreAll(); if (IsMain) { Genie.Quiet(Motion); if (Motion) Genie.Warm(); var keep = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => { if (Motion) Genie.Quiet(true); }, Dispatcher); Closed += (_, _) => keep.Stop(); /* someone else, or the settings of Windows, may switch it on again: then both movements would be seen */ Closed += (_, _) => Genie.Quiet(false); } foreach (var w in OpenApps.All()) { known.Add(w.Handle); if (IsMain) WindowHome.Old(w.Handle); }
         openCb = (_, ev, h, obj, child, _, _) => { if (obj == 0 && child == 0 && h != IntPtr.Zero) Moves(ev, h); if (obj == 0 && child == 0 && h != IntPtr.Zero && !openTimer.IsEnabled && Win.GetWindow(h, 4) == IntPtr.Zero) openTimer.Start(); };
         openHook = SN.SetWinEventHook(0x8001, 0x8003, IntPtr.Zero, openCb, 0, 0, 2); openHook2 = SN.SetWinEventHook(3, 3, IntPtr.Zero, openCb, 0, 0, 2); openHook3 = SN.SetWinEventHook(0x16, 0x16, IntPtr.Zero, openCb, 0, 0, 2); openHook4 = SN.SetWinEventHook(0x8018, 0x8018, IntPtr.Zero, openCb, 0, 0, 2); // destroyed, shown, hidden; in front; no longer cloaked

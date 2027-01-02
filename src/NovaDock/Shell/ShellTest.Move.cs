@@ -12,9 +12,9 @@ static partial class ShellTest
     /// <summary>"--test-window std|strip X Y": a window with an ordinary title bar, or one that draws its own like browsers do.</summary>
     public sealed class Dummy : WF.Form
     {
-        readonly bool strip, tabs;
-        public Dummy(string kind, int x, int y) { strip = kind != "std"; tabs = kind == "strip"; strip &= kind != "back"; Text = "Próba " + kind; if (kind == "back") { FormBorderStyle = WF.FormBorderStyle.None; Size = new Size(1500, 1300); BackColor = Color.FromArgb(70, 74, 80); ShowInTaskbar = false; return; } StartPosition = WF.FormStartPosition.Manual; Bounds = new Rectangle(x, y, 900, 620); TopMost = true; BackColor = Color.FromArgb(30, 90, 160); Paint += (_, e) => { for (int i = 0; i < 12; i++) { using var b = new SolidBrush(Color.FromArgb(255 - i * 15, 120 + i * 8, 40 + i * 15)); e.Graphics.FillRectangle(b, 60, 70 + i * 42, 620 - i * 20, 26); } }; }
-        protected override bool ShowWithoutActivation => true;
+        readonly bool strip, tabs, full;
+        public Dummy(string kind, int x, int y) { strip = kind != "std"; tabs = kind == "strip"; strip &= kind != "back"; Text = "Próba " + kind; if (kind == "full") { strip = false; full = true; FormBorderStyle = WF.FormBorderStyle.None; StartPosition = WF.FormStartPosition.Manual; Bounds = WF.Screen.PrimaryScreen.Bounds; BackColor = Color.DarkSlateBlue; Shown += (_, _) => SN.Front(Handle); return; } if (kind == "back") { FormBorderStyle = WF.FormBorderStyle.None; Size = new Size(1500, 1300); BackColor = Color.FromArgb(70, 74, 80); ShowInTaskbar = false; return; } StartPosition = WF.FormStartPosition.Manual; Bounds = new Rectangle(x, y, 900, 620); TopMost = true; BackColor = Color.FromArgb(30, 90, 160); Paint += (_, e) => { for (int i = 0; i < 12; i++) { using var b = new SolidBrush(Color.FromArgb(255 - i * 15, 120 + i * 8, 40 + i * 15)); e.Graphics.FillRectangle(b, 60, 70 + i * 42, 620 - i * 20, 26); } }; }
+        protected override bool ShowWithoutActivation => !full;
         protected override void WndProc(ref WF.Message m)
         {
             if (strip && m.Msg == 0x83 && m.WParam != IntPtr.Zero) { m.Result = IntPtr.Zero; return; }

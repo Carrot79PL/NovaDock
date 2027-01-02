@@ -353,9 +353,10 @@ public partial class SettingsWindow : Window
         Slider(p, "Opóźnienie chowania", 0, 10000, () => Cfg.HideDelayMs, v => Cfg.HideDelayMs = v, " ms", 100);
         Check(p, "Rezerwuj miejsce przy krawędzi (zmaksymalizowane okna nie wchodzą pod dok)", () => Cfg.ReserveEdge, v => Cfg.ReserveEdge = v);
         Foot("Ukryty dok wysuwa się, gdy dotkniesz myszą krawędzi ekranu. Rezerwacja miejsca działa tylko, gdy chowanie jest wyłączone.");
-        Check(p, "Tryb gry – ukryj dok, gdy gra lub film działa na pełnym ekranie", () => Cfg.GameMode, v => Cfg.GameMode = v);
+        Check(p, "Tryb gry – ukryj dok i oszczędzaj pamięć, gdy gra lub film działa na pełnym ekranie", () => Cfg.GameMode, v => Cfg.GameMode = v);
         if (host.IsMain)
         {
+            Check(p, "Płynne przejście przez czerń przy wejściu na pełny ekran i wyjściu", () => Cfg.GameFade, v => Cfg.GameFade = v);
             Header(p, "Skróty klawiszowe");
             Combo(p, "Klawisze", new[] { ("CtrlAlt", "Ctrl + Alt + 1…9"), ("CtrlShift", "Ctrl + Shift + 1…9"), ("AltShift", "Alt + Shift + 1…9"), ("WinAlt", "Win + Alt + 1…9"), ("Off", "Wyłączone") },
                 () => Cfg.HotkeyMods, v => { Cfg.HotkeyMods = v; host.ApplyAll(); Dispatcher.BeginInvoke(() => BuildUi(0)); });

@@ -131,7 +131,7 @@ public partial class DockWindow
     DateTime overAt = DateTime.MaxValue;
     void UpdateHide()
     {
-        CheckGameMode(); if (IsMain) WinKey.On = StartDock != null;
+        CheckGameMode(); if (IsMain) { WinKey.On = StartDock != null; Fade(); }
         bool want = false;
         if (Cfg.AutoHide is "Always" or "Smart")
         {

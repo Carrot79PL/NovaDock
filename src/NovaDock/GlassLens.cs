@@ -44,7 +44,7 @@ sealed class GlassLens : IDisposable
 
     public GlassLens(Action<string> log)
     {
-        this.log = log; hwnd = MakeWindow();
+        this.log = log; GameRest.Changed += Rested; hwnd = MakeWindow();
         if (!Hide_(hwnd, true)) { GaveUp = true; return; }
         thread = new Thread(Run) { IsBackground = true, Name = "liquid glass" }; thread.Start();
         painter = new Thread(Paint) { IsBackground = true, Name = "liquid glass, drawing" }; painter.Start();
@@ -94,10 +94,13 @@ sealed class GlassLens : IDisposable
 
     public void Dispose()
     {
-        stop = true; working = false; wake.Set(); paint.Set();
+        GameRest.Changed -= Rested; stop = true; working = false; wake.Set(); paint.Set();
         if (thread == null || thread.Join(1500) && painter.Join(1500)) lock (gate) Free(); // never under the feet of the other thread: rather leave it to the end of the process
         if (hwnd != IntPtr.Zero) { DestroyWindow(hwnd); hwnd = IntPtr.Zero; }
     }
+
+    /// <summary>A game runs: the picture, the shaders and the device go too, Open makes them again.</summary>
+    void Rested() { if (GameRest.On && !active) wake.Set(); }
 
     /// <summary>Only the watching thread may take things apart, it could be waiting inside one of them.</summary>
     void Try(Action a) { if (broken) return; try { a(); } catch (Exception e) { log("glass: " + e.Message); broken = true; wake.Set(); } }
@@ -114,7 +117,7 @@ sealed class GlassLens : IDisposable
         while (!stop)
         {
             if (Frozen) { wake.WaitOne(200); continue; }
-            if (!active) { lock (gate) { copy?.Dispose(); copy = null; } wake.WaitOne(); continue; }
+            if (!active) { lock (gate) { if (GameRest.On) Free(); else { copy?.Dispose(); copy = null; } } wake.WaitOne(); continue; }
             try
             {
                 IDXGIOutputDuplication c; if (broken) { lock (gate) Free(); broken = false; }

@@ -60,7 +60,7 @@ static class FilesApp
             {
                 using var s = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await s.WaitForConnectionAsync(); using var r = new StreamReader(s); var p = await r.ReadLineAsync();
-                if (p == "cool:") Leave(); else if (p?.StartsWith("warm:") == true) Stay(p[5..]); else if (!string.IsNullOrWhiteSpace(p)) { Cfg = ShellConfig.Load(Dir); var w = p == "bin:" ? Application.Current.Windows.OfType<FilesWindow>().FirstOrDefault(x => x.Turn(p)) : null; if (w == null) { w = new FilesWindow(p); w.Show(); } w.Topmost = true; w.Topmost = false; SN.Front(w.hwnd); w.Activate(); }
+                if (p == "cool:") Leave(); else if (p == "rest:") { if (Application.Current.Windows.OfType<FilesWindow>().Any()) GameRest.Set(true, 0); else Leave(); } else if (p?.StartsWith("warm:") == true) { GameRest.Set(false); Stay(p[5..]); } else if (!string.IsNullOrWhiteSpace(p)) { Cfg = ShellConfig.Load(Dir); var w = p == "bin:" ? Application.Current.Windows.OfType<FilesWindow>().FirstOrDefault(x => x.Turn(p)) : null; if (w == null) { w = new FilesWindow(p); w.Show(); } w.Topmost = true; w.Topmost = false; SN.Front(w.hwnd); w.Activate(); }
             }
             catch (IOException) { await Task.Delay(200); }
     }

@@ -67,6 +67,7 @@ public class DockConfig
     public bool LabelBorder { get; set; } = true; // thin outline around the label pill
     public bool Locked { get; set; }   // blocks adding, moving and removing items
     public bool GameMode { get; set; } = true;
+    public bool GameFade { get; set; } = true; // the screen goes dark for a moment on the way into a game and out of it
     public string HotkeyMods { get; set; } = "CtrlAlt";   // CtrlAlt, WinAlt, CtrlShift, AltShift, Off
     // liquid glass (BackgroundStyle = "Glass")
     public bool GlassBlur { get; set; } = true;          // blur what is behind the dock
@@ -92,7 +93,7 @@ public class DockConfig
     public List<DockItem> Items { get; set; } = new();
 
     // what a theme carries: appearance only, never items or placement
-    static readonly HashSet<string> NotTheme = new() { nameof(ShowOpen), nameof(StartGiven), nameof(Gen), nameof(Items), nameof(Version), nameof(Edge), nameof(Monitor), nameof(Alignment), nameof(AlongOffset), nameof(AlwaysOnTop), nameof(Theme), nameof(AutoHide), nameof(HideDelayMs), nameof(ReserveEdge), nameof(WindowPreviews), nameof(ClickRunning), nameof(Name), nameof(GameMode), nameof(HotkeyMods), nameof(Locked), nameof(ShowInCaptures) };
+    static readonly HashSet<string> NotTheme = new() { nameof(ShowOpen), nameof(StartGiven), nameof(Gen), nameof(Items), nameof(Version), nameof(Edge), nameof(Monitor), nameof(Alignment), nameof(AlongOffset), nameof(AlwaysOnTop), nameof(Theme), nameof(AutoHide), nameof(HideDelayMs), nameof(ReserveEdge), nameof(WindowPreviews), nameof(ClickRunning), nameof(Name), nameof(GameMode), nameof(GameFade), nameof(HotkeyMods), nameof(Locked), nameof(ShowInCaptures) };
     public static IEnumerable<System.Reflection.PropertyInfo> ThemeProps() =>
         typeof(DockConfig).GetProperties().Where(p => p.CanWrite && !NotTheme.Contains(p.Name));
     public void ApplyTheme(DockConfig t) { foreach (var p in ThemeProps()) p.SetValue(this, p.GetValue(t)); }

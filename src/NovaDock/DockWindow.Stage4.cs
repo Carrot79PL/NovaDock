@@ -35,7 +35,7 @@ public partial class DockWindow
         Closed += (_, _) =>
         {
             All.Remove(this);
-            UnregisterHotkeys();
+            UnregisterHotkeys(); if (IsMain) { fade?.Dispose(); fade = null; }
             Log($"dock closed (exiting={exiting})");
             if (exiting) Application.Current.Shutdown();
         };
@@ -381,9 +381,16 @@ public partial class DockWindow
     {
         bool fs = Cfg.GameMode && FullscreenOnMyMonitor();
         if (fs == gameHidden) return;
-        gameHidden = fs; if (fs && IsMain) Genie.ForgetAll();
-        ApplyVisibility();
+        gameHidden = fs; if (fs && IsMain) Genie.ForgetAll(); if (!fs) GameRest.Set(false); // the graphics card first, then the dock
+        ApplyVisibility(); if (fs && All.All(d => d.gameHidden)) GameRest.Set(true); if (!fs && openCb != null) RefreshOpen();
     }
+    static GameFade fade;
+    /// <summary>The dark moment between the desktop and a game; the switch in the settings takes effect at once.</summary>
+    void Fade()
+    {
+        bool want = Cfg.GameMode && Cfg.GameFade && !ShellTest.On; if (want == (fade != null)) return; if (!want) { fade.Dispose(); fade = null; return; }
+        fade = new GameFade(_ => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { foreach (var d in All.ToList()) d.CheckGameMode(); }));
+        }
 
     void ApplyVisibility()
     {

@@ -26,7 +26,7 @@ Wymagania: Windows 10/11 x64 i [.NET 10 Desktop Runtime](https://dotnet.microsof
 - **Stosy folderów**, separatory i odstępy.
 - **Widżety**: zegar, kalendarz, CPU, RAM, pogoda (Open-Meteo), kosz i baterie urządzeń.
 - **Kilka docków** na dowolnych krawędziach i monitorach, autoukrywanie, rezerwowanie krawędzi ekranu (AppBar).
-- **Tryb gry**: dock chowa się przy grach pełnoekranowych.
+- **Tryb gry**: dock chowa się przy grach pełnoekranowych, a NovaDock oddaje na ten czas pamięć i kartę graficzną. Do gry i z gry prowadzi krótkie przejście przez czerń (można je wyłączyć).
 - **Skróty** Ctrl+Alt+1…9/0 uruchamiają ikony z docka.
 - **Otwarte programy** bez własnej ikony pokazują się na końcu docka, obok nich przycisk Start.
 - **Własne menu Start** ze szkła: wyrasta z ikony w docku i do niej wraca, ma wyszukiwarkę i listę programów. Otwiera je też sam klawisz Windows; skróty typu Win+E działają jak w Windows.

@@ -115,17 +115,20 @@ public class ShellApp
     }
 
     // ---------- the desktop must still be there after hours of a game ----------
-    DispatcherTimer guard; bool full; DateTime fullSince, lastLook = DateTime.Now; int fails;
+    DispatcherTimer guard; SN.WinEventProc front; bool full; DateTime fullSince, lastLook = DateTime.Now; int fails;
     public bool InGame => full; public event Action<bool> GameChanged;
     void Guard()
     {
-        guard = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+        bool Look() => SN.Fullscreen(DockWindow.FindScreen(Cfg.Monitor).Bounds); var ui = Application.Current.Dispatcher;
+        void Turn()
         {
-            bool f = SN.Fullscreen(DockWindow.FindScreen(Cfg.Monitor).Bounds);
-            if (f != full) { full = f; GameChanged?.Invoke(f); Film(); if (f) fullSince = DateTime.Now; else After(DateTime.Now - fullSince > TimeSpan.FromMinutes(3) ? "a long full-screen program" : null); }
+            bool f = Look();
+            if (f != full) { full = f; if (!f) GameRest.Set(false); GameChanged?.Invoke(f); Film(); if (f) GameRest.Set(true); takeover?.Game(f); if (f) fullSince = DateTime.Now; else After(DateTime.Now - fullSince > TimeSpan.FromMinutes(3) ? "a long full-screen program" : null); }
             else if (!f && DateTime.Now.Second == 0 && Handles() > 8000) { Log($"{Handles()} handles, starting again"); Desktop?.Restore(); Environment.Exit(3); }
             else if (!f && DateTime.Now - lastLook > TimeSpan.FromMinutes(3)) After(null);
-        }, Application.Current.Dispatcher);
+        }
+        guard = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Turn(), ui);
+        front = (_, _, _, _, _, _, _) => ui.BeginInvoke(DispatcherPriority.Normal, () => { if (Look() != full) Turn(); }); SN.SetWinEventHook(3, 3, IntPtr.Zero, front, 0, 0, 2); // out of a game at once, not at the next second
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Later(null); Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Resume) Later("sleep"); };
         Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) => { if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionUnlock or Microsoft.Win32.SessionSwitchReason.ConsoleConnect) Later(null); };
         System.Windows.Media.RenderCapability.TierChanged += (_, _) => Later("the graphics card was reset");

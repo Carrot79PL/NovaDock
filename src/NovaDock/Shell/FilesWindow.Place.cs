@@ -24,8 +24,8 @@ public partial class FilesWindow
 
     void Step_()
     {
-        var others = Application.Current?.Windows.OfType<FilesWindow>().Where(w => w != this && w.IsVisible && !w.gone && w.WindowState == WindowState.Normal && w.Left > -10000).Select(w => new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight)).ToList(); if (others == null || others.Count == 0) return; // alone: in the middle, as before
-        double k = SN.Dpi; var l = others[^1]; var s = WF.Screen.FromRectangle(new System.Drawing.Rectangle((int)(l.X * k), (int)(l.Y * k), (int)(l.Width * k), (int)(l.Height * k))); var a = s.WorkingArea; var area = new Rect(a.X / k, a.Y / k, a.Width / k, a.Height / k);
+        var others = Application.Current?.Windows.OfType<FilesWindow>().Where(w => w != this && w.IsVisible && !w.gone && w.WindowState == WindowState.Normal && w.Left > -10000).Select(w => new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight)).ToList(); if (others == null) return;
+        double k = SN.Dpi; var l = others.LastOrDefault(); var s = others.Count == 0 ? WF.Screen.FromPoint(WF.Cursor.Position) : WF.Screen.FromRectangle(new System.Drawing.Rectangle((int)(l.X * k), (int)(l.Y * k), (int)(l.Width * k), (int)(l.Height * k))); var a = s.WorkingArea; var area = new Rect(a.X / k, a.Y / k, a.Width / k, a.Height / k);
         if (a.Bottom == s.Bounds.Bottom && area.Height > Height + 250) area.Height -= 96; if (a.Top == s.Bounds.Top && area.Height > Height + 200) { area.Y += 34; area.Height -= 34; } // the dock and the bar of NovaDock may lie over windows
         var p = Next(others, area, new Size(Width, Height)); WindowStartupLocation = WindowStartupLocation.Manual; Left = p.X; Top = p.Y;
     }

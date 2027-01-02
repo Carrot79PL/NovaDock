@@ -52,6 +52,27 @@ static partial class ShellTest
         finally { foreach (var k in hooks) SN.UnhookWinEvent(k); foreach (var p in all) try { p.Kill(); } catch { } dock.Dispose(); }
     }
 
+    /// <summary>The dark moment around a game, and what the process gives back meanwhile. Covers the real screen for a few seconds, so it waits for an idle user.</summary>
+    static async Task Game_()
+    {
+        for (int i = 0; i < 80 && IdleSeconds() < 6; i++) await Task.Delay(500); if (IdleSeconds() < 6) { Log("SKIPPED: the user is working"); return; }
+        var all = new List<Process>(); var told = new List<bool>(); GameFade.Test = true; var fade = new GameFade(b => { lock (told) told.Add(b); });
+        var w = new System.Windows.Window { Width = 900, Height = 600, Left = 60, Top = 60, ShowActivated = false, ShowInTaskbar = false, Background = System.Windows.Media.Brushes.Teal, Content = new System.Windows.Controls.TextBlock { Text = "NovaDock", FontSize = 120, Foreground = System.Windows.Media.Brushes.White } }; w.Show(); await Task.Delay(700);
+        async Task<List<(double t, int a)>> See(int ms, Action act) { var r = new List<(double, int)>(); var c = Stopwatch.StartNew(); var run = Task.Run(() => { while (c.ElapsedMilliseconds < ms) { var h = FindWindowW(null, GameFade.Caption); int a = 0; if (h != IntPtr.Zero && SN.IsWindowVisible(h) && GetLayered(h, out _, out byte b, out _)) a = b; r.Add((c.Elapsed.TotalMilliseconds, a)); Thread.Sleep(4); } }); act(); await run; return r; }
+        string Line(List<(double t, int a)> r) { var on = r.Where(x => x.a > 0).ToList(); return on.Count == 0 ? "nothing" : $"from {on[0].t:0} to {on[^1].t:0} ms, darkest {on.Max(x => x.a)}, first dark {on.First(x => x.a == on.Max(y => y.a)).t:0}, biggest step {r.Zip(r.Skip(1), (p, q) => Math.Abs(p.a - q.a)).Max()}"; }
+        try
+        {
+            var p = await Born("std", 300, 200, all); await Task.Delay(500); var q = await See(900, () => { }); Want(q.All(x => x.a == 0), "an ordinary window: no fade");
+            var g = IntPtr.Zero; q = await See(3200, async () => g = await Born("full", 0, 0, all)); Log("into the game: " + Line(q)); Want(q.Any(x => x.a == 255) && q[^1].a == 0, "into the game: dark and bright again"); lock (told) Want(told.SequenceEqual(new[] { true }), "the dock was told once: a game");
+            Want(SN.GetForegroundWindow() == g, "the game stays in front"); var me = Process.GetCurrentProcess(); var drawn = System.Windows.Media.RenderOptions.ProcessRenderMode; me.Refresh(); long a0 = me.WorkingSet64, v0 = Vram(); GameRest.Set(true, 0); await Task.Delay(3500); me.Refresh(); long a1 = me.WorkingSet64, v1 = Vram(); Log($"memory {a0 >> 20} -> {a1 >> 20} MB, graphics card {v0 >> 20} -> {v1 >> 20} MB"); Want(a1 < a0 / 2, "most of the memory is given back"); Want(v1 <= v0, "graphics memory does not grow");
+            q = await See(1700, () => { foreach (var x in all.Skip(1)) x.Kill(); }); Log("out of the game: " + Line(q)); var first = q.FirstOrDefault(x => x.a > 0); Want(first.a == 255, "out of the game: dark at once"); Want(q[^1].a == 0, "out of the game: bright again"); lock (told) Want(told.Count == 2 && !told[1], "the dock was told: the game is over");
+            GameRest.Set(false); await Task.Delay(900); me.Refresh(); Log($"after: memory {me.WorkingSet64 >> 20} MB, graphics card {Vram() >> 20} MB, priority {me.PriorityClass}, drawing {System.Windows.Media.RenderOptions.ProcessRenderMode}"); Want(me.PriorityClass == ProcessPriorityClass.Normal && System.Windows.Media.RenderOptions.ProcessRenderMode == drawn, "everything is as before");
+            using var bmp = new System.Drawing.Bitmap(900, 300); SN.Front(new System.Windows.Interop.WindowInteropHelper(w).Handle); w.Topmost = true; await Task.Delay(300); using (var gr = System.Drawing.Graphics.FromImage(bmp)) gr.CopyFromScreen((int)(100 * SN.Dpi), (int)(140 * SN.Dpi), 0, 0, bmp.Size); int teal = 0, white = 0; for (int y = 0; y < 300; y += 5) for (int x = 0; x < 900; x += 5) { var c = bmp.GetPixel(x, y); if (c.R < 20 && Math.Abs(c.G - 128) < 12) teal++; else if (c.R > 230) white++; } Log($"window after the game: teal {teal}, white {white}"); Want(teal > 1000 && white > 100, "our window is drawn again");
+        }
+        finally { fade.Dispose(); GameFade.Test = false; w.Close(); foreach (var x in all) try { x.Kill(); } catch { } }
+    }
+    static long Vram() { try { using var c = new System.Management.ManagementObjectSearcher($"SELECT Name, DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory"); long s = 0; foreach (var o in c.Get()) if (((string)o["Name"]).StartsWith($"pid_{Environment.ProcessId}_")) s += Convert.ToInt64(o["DedicatedUsage"]); return s; } catch { return 0; } }
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t); [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetLayeredWindowAttributes")] static extern bool GetLayered(IntPtr h, out int k, out byte a, out int f);
     /// <summary>Where the windows of many folders go.</summary>
     static Task Steps()
     {
