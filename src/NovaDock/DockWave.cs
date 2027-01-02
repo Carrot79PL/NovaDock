@@ -19,16 +19,12 @@ static class DockWave
             for (int i = 0; i < n; i++) { size[i] = still[i] ? rest[i] : rest[i] + grow * Shrink.Wave(u - (bp + rest[i] / 2), reach); double gap = i < n - 1 ? sp : 0, lb = rest[i] + gap, lz = size[i] + gap; if (double.IsNaN(under) && u < bp + lb) under = z + (u - bp) / lb * lz; bp += lb; z += lz; all += size[i] - rest[i]; }
             return double.IsNaN(under) ? z : under;
         }
-        // Where the place u of the resting dock is seen. With the mouse at the resting beginning of the dock or before it everything has gone out to that side and the other end stands still; from there to the resting end
-        // the share of the other side grows evenly with the mouse. Counted from the two half waves and not from the icons one by one, so that nothing jumps at the gaps.
-        Grow(start, out double left); Grow(end, out double right); double a = Math.Min(left, total * 0.4), b = Math.Min(right, total * 0.4);
-        double Half(double d) => Math.Sin(Math.Clamp(d / reach, 0, 1) * Math.PI / 2);
-        double Seen(double u)
-        {
-            double t = Math.Clamp((u - start - a) / (total - a - b), 0, 1), move = -left + (left + right) * t;
-            return u + Math.Min(Math.Max(move, left * Half(u - start) - before), after - right * Half(end - u)); // an end stops at the edge of the screen, the rest goes to the other one
-        }
-        double lo = start, hi = end; if (mouse <= Seen(lo)) focus = lo; else if (mouse >= Seen(hi)) focus = hi; else { for (int i = 0; i < 30; i++) { double m = (lo + hi) / 2; if (Seen(m) < mouse) lo = m; else hi = m; } focus = (lo + hi) / 2; }
-        return Seen(focus) - Grow(focus, out _);
+        // The share of the far end: none with the mouse at the resting beginning of the dock or before it, all of it at the other end, evenly in between.
+        double one = rest.Max() + sp, half = Math.Min(grow * reach * 2 / Math.PI / one, total * 0.4); double Share(double u) => Math.Clamp((u - start - half) / (total - 2 * half), 0, 1);
+        double Out(double all, double t) => Math.Min(Math.Max(all * (1 - t), all - after), before); // how far the beginning goes out; an end stops at the edge of the screen, the rest goes to the other one
+        // Where the place u of the resting dock is seen, with the growth taken as the mean of the neighbourhood: counted exactly it would jump at the gaps, which do not grow. The ends themselves are exact.
+        double Seen(double u) { double all = 0, l = 0; for (int i = -2; i <= 2; i++) { double x = Math.Clamp(u + i * one / 2, start, end); l += (Grow(x, out double g) - (x - start)) / 5; all += g / 5; } return u + l - Out(all, Share(u)); }
+        double lo = start, hi = end; if (mouse <= Seen(lo)) focus = lo; else if (mouse >= Seen(hi)) focus = hi; else { for (int i = 0; i < 18; i++) { double m = (lo + hi) / 2; if (Seen(m) < mouse) lo = m; else hi = m; } focus = (lo + hi) / 2; }
+        Grow(focus, out double sum); return start - Out(sum, Share(focus));
     }
 }
