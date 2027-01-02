@@ -12,22 +12,36 @@ public partial class DockWindow
 {
     DispatcherTimer taskbarTimer;
     RECT lastTaskbar;
+    static readonly TimeSpan Slow = TimeSpan.FromMilliseconds(250), Fast = TimeSpan.FromMilliseconds(25);
+    int taskbarQuiet, taskbarPid; IntPtr taskbarHook, taskbarHook2; SN.WinEventProc taskbarCb;
+
+    /// <summary>Explorer says when its taskbar moves, shows or hides; only then is it followed closely.</summary>
+    void HookTaskbar()
+    {
+        var h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null); int pid = 0; if (h != IntPtr.Zero) SN.GetWindowThreadProcessId(h, out pid);
+        if (pid == taskbarPid) return; UnhookTaskbar(); taskbarPid = pid; if (pid == 0) return; // Explorer was restarted
+        taskbarCb ??= (_, _, w, obj, child, _, _) => { if (obj == 0 && child == 0 && w != IntPtr.Zero && SN.ClassOf(w) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") { taskbarQuiet = 0; if (taskbarTimer.Interval != Fast) taskbarTimer.Interval = Fast; } };
+        taskbarHook = SN.SetWinEventHook(0x8002, 0x8003, IntPtr.Zero, taskbarCb, pid, 0, 0); taskbarHook2 = SN.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, taskbarCb, pid, 0, 0);
+    }
+    void UnhookTaskbar() { if (taskbarHook != IntPtr.Zero) SN.UnhookWinEvent(taskbarHook); if (taskbarHook2 != IntPtr.Zero) SN.UnhookWinEvent(taskbarHook2); taskbarHook = taskbarHook2 = IntPtr.Zero; taskbarPid = 0; }
 
     void InitTaskbarWatch()
     {
-        taskbarTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+        taskbarTimer = new DispatcherTimer { Interval = Slow };
         taskbarTimer.Tick += (_, _) =>
         {
+            if (!IsVisible) return;
+            bool slow = taskbarTimer.Interval == Slow; if (slow) HookTaskbar();
             var tb = VisibleTaskbar();
-            if (tb.Equals(lastTaskbar)) return;
-            lastTaskbar = tb;
+            if (tb.Equals(lastTaskbar)) { if (!slow && ++taskbarQuiet > 20) taskbarTimer.Interval = Slow; return; }
+            lastTaskbar = tb; taskbarQuiet = 0; if (slow) taskbarTimer.Interval = Fast;
             var scr = FindScreen(Cfg.Monitor); double k = 96.0 / GetDpiForSystem(); var wa = scr.WorkingArea;
             view.LiftTarget = TaskbarLift(AdjustForAppBar(new Rect(wa.X * k, wa.Y * k, wa.Width * k, wa.Height * k), k), k);
             view.Kick();
             if (Environment.GetCommandLineArgs().Contains("--debug-taskbar")) Log($"taskbar {tb.left},{tb.top},{tb.right},{tb.bottom} lift={view.LiftTarget:F1} wa={wa}");
         };
         taskbarTimer.Start();
-        Closed += (_, _) => taskbarTimer.Stop();
+        Closed += (_, _) => { taskbarTimer.Stop(); UnhookTaskbar(); };
     }
 
     /// <summary>The part of a taskbar on the dock's monitor that is actually visible, in physical pixels.</summary>

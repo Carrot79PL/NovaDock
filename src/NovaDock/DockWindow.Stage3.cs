@@ -47,7 +47,8 @@ public partial class DockWindow
             UpdateAppBar();
             PositionWindow();
         };
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(() => { UpdateAppBar(); PositionWindow(); });
+        EventHandler screens = (_, _) => Dispatcher.BeginInvoke(() => { UpdateAppBar(); PositionWindow(); });
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += screens; Closed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= screens; // a removed dock must not stay in memory
         AppDomain.CurrentDomain.ProcessExit += (_, _) => AppBarRemove();
     }
 

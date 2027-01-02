@@ -19,6 +19,7 @@ public class Slot
     public object State;
     public DateTime LastUpdate;
     public bool Fetching;
+    public string Key, KeyPath; // see DockWindow.KeyFor
 }
 
 /// <summary>
@@ -44,7 +45,7 @@ public class DockView : FrameworkElement
     double unit;
 
     Brush bgBrush, labelBg, labelFg; Pen bgPen; Typeface tf;
-    bool glass; Brush glassSheen; Pen glassRim, glassOuter, glassShadow, labelRim;
+    bool glass, glassDark; Brush glassSheen, dotBrush = DotBrush; Pen glassRim, glassOuter, labelRim, gapPen;
     static readonly Brush HitBrush = Frozen(new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)));
     static readonly Brush TargetBrush = Frozen(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)));
     static readonly Brush DotBrush = Frozen(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)));
@@ -56,7 +57,7 @@ public class DockView : FrameworkElement
     {
         this.host = host;
         AllowDrop = true;
-        RenderOptions.SetBitmapScalingMode(this, Environment.GetCommandLineArgs().Contains("--linear") ? BitmapScalingMode.Linear : BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapScalingMode(this, !IconLevels.Off || Environment.GetCommandLineArgs().Contains("--linear") ? BitmapScalingMode.Linear : BitmapScalingMode.HighQuality);
         if (AnimLog != null) File.AppendAllText(AnimLog, $"tier={RenderCapability.Tier >> 16}\n");
         ApplyStyle();
     }
@@ -101,25 +102,24 @@ public class DockView : FrameworkElement
         if (glass)
         {
             var tint = C(Cfg.BackgroundColor, Color.FromArgb(48, 255, 255, 255));
-            bool dark = tint.R * 0.3 + tint.G * 0.59 + tint.B * 0.11 < 128;
+            bool dark = glassDark = tint.R * 0.3 + tint.G * 0.59 + tint.B * 0.11 < 128;
             bgBrush = Frozen(new SolidColorBrush(tint));
             var sheen = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-            sheen.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(dark ? 46 : 92), 255, 255, 255), 0));
-            sheen.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(dark ? 10 : 22), 255, 255, 255), 0.42));
-            sheen.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0.62));
-            sheen.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(dark ? 14 : 34), 255, 255, 255), 1));
+            byte lit = (byte)(dark ? 14 : 60); double fade = Horizontal ? 4.5 / Math.Max(10, Cfg.IconSize + 2 * Cfg.Padding) : 0.01; // light only along the edges, gone after 4.5 px
+            foreach (var (at, a) in new[] { (0, lit), (fade, (byte)0), (1 - fade, (byte)0), (1, lit) }) sheen.GradientStops.Add(new GradientStop(Color.FromArgb(a, 255, 255, 255), at));
             glassSheen = Frozen(sheen);
             var rim = C(Cfg.BorderColor, Color.FromArgb(180, 255, 255, 255));
             var rimBrush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
             rimBrush.GradientStops.Add(new GradientStop(rim, 0));
-            rimBrush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(rim.A * 0.35), rim.R, rim.G, rim.B), 0.5));
-            rimBrush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(rim.A * 0.7), rim.R, rim.G, rim.B), 1));
+            rimBrush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(rim.A * 0.15), rim.R, rim.G, rim.B), 0.5));
+            rimBrush.GradientStops.Add(new GradientStop(Color.FromArgb(rim.A, rim.R, rim.G, rim.B), 1));
             glassRim = Frozen(new Pen(Frozen(rimBrush), Math.Max(0.8, Cfg.BorderThickness * 1.2)));
             glassOuter = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb((byte)(dark ? 110 : 40), 0, 0, 0))), 1));
-            glassShadow = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb(9, 0, 0, 0))), 3));
             labelRim = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromArgb((byte)(dark ? 60 : 150), 255, 255, 255))), 1));
         }
-        else labelRim = null;
+        else { labelRim = null; glassDark = false; }
+        dotBrush = glassDark ? Frozen(new SolidColorBrush(Color.FromArgb(133, 255, 255, 255))) : DotBrush;
+        gapPen = null; labelText = null;
         if (glass) { } else
         bgPen = Cfg.BorderThickness > 0 && Cfg.BackgroundStyle != "None"
             ? Frozen(new Pen(Frozen(new SolidColorBrush(C(Cfg.BorderColor, Color.FromArgb(60, 255, 255, 255)))), Cfg.BorderThickness)) : null;
@@ -139,6 +139,7 @@ public class DockView : FrameworkElement
             var bi = new BitmapImage();
             bi.BeginInit(); bi.CacheOption = BitmapCacheOption.OnLoad; bi.UriSource = new Uri(p); bi.EndInit(); bi.Freeze();
             var b = new ImageBrush(bi) { Stretch = Stretch.UniformToFill, Opacity = C(Cfg.BackgroundColor, Colors.Black).A / 255.0 };
+            RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality);
             return Frozen(b);
         }
         catch { return null; }
@@ -214,7 +215,7 @@ public class DockView : FrameworkElement
         if (sl == null) return s;
         return sl.Item.Widget switch
         {
-            "Separator" => Math.Max(6, s * 0.3),
+            "Separator" => Math.Max(6, s * 0.41),
             "Spacer" => s * Math.Clamp(sl.Item.Gap, 0.1, 4),
             _ => s,
         };
@@ -255,7 +256,7 @@ public class DockView : FrameworkElement
             else
             {
                 double d = smoothA - (bp + bw[i] / 2);
-                double g = Math.Abs(d) < r ? Math.Pow(Math.Cos(d / r * Math.PI / 2), 2) : 0;
+                double g = Shrink.Wave(d, r);
                 w[i] = s * (1 + (maxScale - 1) * strength * g);
             }
             bp += bw[i] + sp;
@@ -311,7 +312,7 @@ public class DockView : FrameworkElement
             dc.DrawText(hint, new Point(bar.X + bar.Width / 2 - hint.Width / 2, bar.Y + bar.Height / 2 - hint.Height / 2));
             dc.Pop();
         }
-        var away = Away;
+        var away = Away; bool still = strength < 0.002;
         foreach (var sl in Slots)
         {
             if (dragging && sl == pressSlot) continue;
@@ -323,11 +324,11 @@ public class DockView : FrameworkElement
             }
             if (sl == iconTarget) dc.DrawRoundedRectangle(TargetBrush, null, Rect.Inflate(r, 4, 4), 12, 12);
             if (IsGap(sl)) { DrawGap(dc, sl); continue; }
-            if (sl.Image != null) dc.DrawImage(sl.Image, r);
+            if (sl.Image != null) DrawIcon(dc, sl.Image, r, still && sl.Bounce < 0);
             if (Cfg.ShowRunning && host.IsRunning(sl))
             {
-                var c = Map(sl.A + sl.Len / 2, Cfg.BottomMargin + 4, 0, 0).TopLeft;
-                dc.DrawEllipse(DotBrush, null, c, 2.4, 2.4);
+                var c = Map(sl.A + sl.Len / 2, Cfg.BottomMargin + Math.Min(5.7, Cfg.Padding * 0.57), 0, 0).TopLeft;
+                dc.DrawEllipse(dotBrush, null, c, 2, 2);
             }
         }
 
@@ -337,7 +338,7 @@ public class DockView : FrameworkElement
             bool remove = Depth(dragPt) > thick;
             var c = new Point(Math.Clamp(dragPt.X, z / 2, ActualWidth - z / 2), Math.Clamp(dragPt.Y, z / 2, ActualHeight - z / 2));
             dc.PushOpacity(remove ? 0.45 : 0.9);
-            if (pressSlot.Image != null) dc.DrawImage(pressSlot.Image, new Rect(c.X - z / 2, c.Y - z / 2, z, z));
+            if (pressSlot.Image != null) DrawIcon(dc, pressSlot.Image, new Rect(c.X - z / 2, c.Y - z / 2, z, z), false);
             else dc.DrawRoundedRectangle(TargetBrush, null, new Rect(c.X - z / 4, c.Y - z / 2, z / 2, z), 6, 6);
             dc.Pop();
         }
@@ -355,6 +356,16 @@ public class DockView : FrameworkElement
         renderMs += sw.Elapsed.TotalMilliseconds;
     }
 
+    /// <summary>Draws an icon from the nearest ready-made size; at rest on whole pixels, one to one.</summary>
+    void DrawIcon(DrawingContext dc, ImageSource img, Rect r, bool still)
+    {
+        double k = VisualTreeHelper.GetDpi(this).PixelsPerDip, art = 1 - 2 * Inset; r.Inflate(-r.Width * Inset, -r.Height * Inset);
+        int rest = (int)Math.Round(Cfg.IconSize * art * k), largest = (int)Math.Ceiling(Math.Max(Cfg.ZoomSize, Cfg.IconSize * 1.15) * art * k);
+        if (still) r = new Rect(Math.Round(r.X * k) / k, Math.Round(r.Y * k) / k, rest / k, rest / k);
+        dc.DrawImage(IconLevels.Pick(img, r.Width * k, rest, largest), r);
+    }
+    double Inset => Math.Clamp(Cfg.IconInset, 0, 0.3);
+
     static readonly Brush GapHint = Frozen(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)));
 
     /// <summary>Separator: thin vertical (or horizontal) line like the macOS divider. Spacer: empty, outlined only while hovered.</summary>
@@ -363,11 +374,11 @@ public class DockView : FrameworkElement
         var r = sl.Rect;
         if (sl.Item.Widget == "Separator")
         {
-            var col = labelRim != null ? Color.FromArgb(110, 255, 255, 255) : Color.FromArgb(90, labelFg is SolidColorBrush b ? b.Color.R : (byte)255, 255, 255);
-            var pen = new Pen(new SolidColorBrush(col), 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            double inset = r.Height * 0.12;
+            var col = glassDark ? Color.FromArgb(69, 255, 255, 255) : labelRim != null ? Color.FromArgb(110, 255, 255, 255) : Color.FromArgb(90, labelFg is SolidColorBrush b ? b.Color.R : (byte)255, 255, 255);
+            var pen = gapPen ??= Frozen(new Pen(Frozen(new SolidColorBrush(col)), 1));
+            double inset = -1; // as tall as the tiles and a pixel more at each end
             if (Horizontal) dc.DrawLine(pen, new Point(r.X + r.Width / 2, r.Top + inset), new Point(r.X + r.Width / 2, r.Bottom - inset));
-            else { inset = r.Width * 0.12; dc.DrawLine(pen, new Point(r.Left + inset, r.Y + r.Height / 2), new Point(r.Right - inset, r.Y + r.Height / 2)); }
+            else { dc.DrawLine(pen, new Point(r.Left + inset, r.Y + r.Height / 2), new Point(r.Right - inset, r.Y + r.Height / 2)); }
         }
         else if (hover && strength > 0.3)
             dc.DrawRoundedRectangle(GapHint, null, Rect.Inflate(r, -2, -4), 8, 8);
@@ -400,11 +411,7 @@ public class DockView : FrameworkElement
     void DrawGlass(DrawingContext dc)
     {
         double r = GlassRadius;
-        for (int i = 1; i <= 4; i++) // soft shadow ring around the glass
-        {
-            var sr = Rect.Inflate(bar, i * 1.6, i * 1.6); sr.Offset(0, i * 0.9);
-            dc.DrawRoundedRectangle(null, glassShadow, sr, r + i * 1.6, r + i * 1.6);
-        }
+        if (host.LensOn) { dc.DrawRoundedRectangle(HitBrush, null, bar, r, r); SyncBackdrop(); return; } // the glass below draws itself, colour and edges too
         dc.DrawRoundedRectangle(bgBrush, null, bar, r, r);          // tint over the blurred backdrop
         dc.DrawRoundedRectangle(glassSheen, null, bar, r, r);       // specular sheen
         dc.DrawRoundedRectangle(null, glassOuter, Rect.Inflate(bar, 0.5, 0.5), r + 0.5, r + 0.5);
@@ -413,12 +420,19 @@ public class DockView : FrameworkElement
         host.OnBarChanged(px, r * (px.Width / Math.Max(1, bar.Width)), HideT < 0.98 && IsVisible);
     }
 
+    FormattedText labelText; string labelFor; Geometry pill; (double w, double h, double tip) pillFor;
+    const double Tail = 6;
+
     void DrawLabel(DrawingContext dc, Slot sl)
     {
-        var ft = new FormattedText(sl.DynLabel ?? sl.Item.Label ?? "", System.Globalization.CultureInfo.CurrentUICulture,
-            FlowDirection.LeftToRight, tf, Math.Max(6, Cfg.FontSize), labelFg, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        var r = sl.Rect;
-        double bw = ft.Width + 20, bh = ft.Height + 8, gap = 12;
+        var text = sl.DynLabel ?? sl.Item.Label ?? "";
+        if (labelText == null || labelFor != text)
+        {
+            labelFor = text; labelText = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight, tf, Math.Max(6, Cfg.FontSize), labelFg, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        }
+        var ft = labelText; var r = sl.Rect; double art = r.Width * Inset;
+        double bw = Math.Round(ft.Width + 26), bh = Math.Round(ft.Height + 10), gap = Math.Max(Tail + 2, 21 - art); // 21 from the picture itself, not from its tile
         Point o = Edge switch
         {
             "Top" => new Point(r.X + r.Width / 2 - bw / 2, r.Bottom + gap),
@@ -428,11 +442,32 @@ public class DockView : FrameworkElement
         };
         o.X = Math.Clamp(o.X, 2, Math.Max(2, ActualWidth - bw - 2));
         o.Y = Math.Clamp(o.Y, 2, Math.Max(2, ActualHeight - bh - 2));
+        double tip = Math.Round(Horizontal ? r.X + r.Width / 2 - o.X : r.Y + r.Height / 2 - o.Y);
+        if (pill == null || pillFor != (bw, bh, tip)) { pill = Pill(bw, bh, tip, Edge); pillFor = (bw, bh, tip); }
         dc.PushOpacity(Math.Clamp((strength - 0.3) / 0.5, 0, 1));
-        double lr = glass ? bh / 2 : 8;
-        dc.DrawRoundedRectangle(labelBg, Cfg.LabelBorder ? labelRim : null, new Rect(o.X, o.Y, bw, bh), lr, lr);
-        dc.DrawText(ft, new Point(o.X + 10, o.Y + 4));
-        dc.Pop();
+        dc.PushTransform(new TranslateTransform(o.X, o.Y));
+        dc.DrawGeometry(labelBg, Cfg.LabelBorder ? labelRim : null, pill);
+        dc.DrawText(ft, new Point((bw - ft.Width) / 2, (bh - ft.Height) / 2));
+        dc.Pop(); dc.Pop();
+    }
+
+    /// <summary>A rounded label with a small tail toward its icon.</summary>
+    static Geometry Pill(double w, double h, double tip, string edge)
+    {
+        bool side = edge is "Left" or "Right"; double rad = Math.Min(w, h) / 2, half = 8;
+        var body = new RectangleGeometry(new Rect(0, 0, w, h), rad, rad);
+        // drawn for a label above its icon (tail down), then turned to the side where the icon is
+        double len = side ? h : w, thick = side ? w : h; tip = side ? len / 2 : Math.Clamp(tip, rad + half, Math.Max(rad + half, len - rad - half)); if (side) half = Math.Min(half, len / 2 - 4);
+        Point P(double a, double d) => edge switch { "Top" => new Point(a, -d), "Left" => new Point(-d, a), "Right" => new Point(thick + d, a), _ => new Point(a, thick + d) };
+        var tail = new StreamGeometry();
+        using (var c = tail.Open())
+        {
+            c.BeginFigure(P(tip - half, -1), true, true); c.LineTo(P(tip - half, 0), true, true);
+            c.BezierTo(P(tip - half * 0.45, 0), P(tip - half * 0.3, Tail), P(tip, Tail), true, true);
+            c.BezierTo(P(tip + half * 0.3, Tail), P(tip + half * 0.45, 0), P(tip + half, 0), true, true);
+            c.LineTo(P(tip + half, -1), true, true);
+        }
+        var g = Geometry.Combine(body, tail, GeometryCombineMode.Union, null, 0.05, ToleranceType.Absolute); g.Freeze(); return g;
     }
 
     Slot SlotAt(double a, double d)

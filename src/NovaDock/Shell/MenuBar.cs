@@ -50,7 +50,7 @@ public class MenuBar : Window
     public MenuBar(ShellApp app)
     {
         this.app = app; Title = "NovaDock – belka"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false; ShowActivated = false; Topmost = true; Height = H;
-        FontFamily = AppleFont.Ui; FontSize = 13; UseLayoutRounding = true; TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale); ToolTipService.SetInitialShowDelay(this, 700);
+        FontFamily = AppleFont.Ui; FontSize = 14; UseLayoutRounding = true; TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale); ToolTipService.SetInitialShowDelay(this, 700);
         name = new TextBlock { FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 340, TextTrimming = TextTrimming.CharacterEllipsis }; clock = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }; System.Windows.Documents.Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular); // the seconds do not shake the bar
         var logo = new System.Windows.Shapes.Path { Data = Geometry.Parse("M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"), Width = 16, Height = 17, Margin = new Thickness(0, -2, 0, 0), Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center }; logo.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
         var me = new Cell(logo, null, 10); me.MouseLeftButtonDown += (_, _) => System_(me); left.Children.Add(me);
@@ -113,7 +113,7 @@ public class MenuBar : Window
             }
         }
         catch { }
-        dark = l < 0.66; ink = dark ? Brushes.White : new SolidColorBrush(Color.FromArgb(0xE6, 0, 0, 0)); Foreground = ink; byte c = (byte)(dark ? 0 : 255); ground.Background = new LinearGradientBrush(Color.FromArgb(0x5C, c, c, c), Color.FromArgb(0x1E, c, c, c), 90);
+        dark = l < 0.66; ink = dark ? Brushes.White : new SolidColorBrush(Color.FromArgb(0xE6, 0, 0, 0)); Foreground = ink; ground.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); // clear, as in macOS; not quite, or clicks would fall through
         foreach (var x in right.Children.OfType<Cell>().Concat(tray.Children.OfType<Cell>())) x.Child.InvalidateVisual();
     }
     sealed class Switches : FrameworkElement
@@ -187,7 +187,7 @@ public class MenuBar : Window
 
     void System_(Cell c)
     {
-        var m = Menu(); Add(m, "O tym komputerze", () => Open("ms-settings:about")); Line(m); Add(m, "Ustawienia systemu…", () => Open("ms-settings:")); Add(m, "Ustawienia NovaDock…", app.OpenSettings); Add(m, "Ikony na belce…", () => Dispatcher.BeginInvoke(() => Choose(c), DispatcherPriority.ApplicationIdle)); Line(m);
+        var m = Menu(); Add(m, "O tym komputerze", () => Open("ms-settings:about")); Line(m); Add(m, "Ustawienia systemu…", () => Open("ms-settings:")); Add(m, "Tryb ciemny", () => SystemLook.Set(!SystemLook.Dark), true, SystemLook.Dark); Add(m, "Ustawienia NovaDock…", app.OpenSettings); Add(m, "Ikony na belce…", () => Dispatcher.BeginInvoke(() => Choose(c), DispatcherPriority.ApplicationIdle)); Line(m);
         Add(m, "Wymuś zakończenie programu…", () => Open("taskmgr.exe")); Line(m); Add(m, "Uśpij", () => System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend, false, false));
         Add(m, "Uruchom ponownie…", () => { if (Sure("Uruchomić komputer ponownie?")) Open("shutdown.exe", "/r /t 0"); }); Add(m, "Wyłącz…", () => { if (Sure("Wyłączyć komputer?")) Open("shutdown.exe", "/s /t 0"); }); Line(m);
         Add(m, "Zablokuj ekran", () => LockWorkStation()); Add(m, "Wyloguj…", () => { if (Sure("Wylogować się z Windows?")) Open("shutdown.exe", "/l"); }); Line(m); Add(m, "Zamknij NovaDock…", () => { if (Sure("Zamknąć NovaDock? Wrócą pasek zadań i pulpit Windows.")) app.Quit(); }); Drop(m, c);

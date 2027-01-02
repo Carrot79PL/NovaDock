@@ -73,14 +73,14 @@ public partial class DockWindow
         var fg = light ? Color.FromRgb(0x1D, 0x1D, 0x1F) : Color.FromRgb(0xF5, 0xF5, 0xF7);
         var border = DockView.C(Cfg.BorderColor, Color.FromArgb(80, 255, 255, 255));
         if (Cfg.BorderThickness <= 0 && Cfg.BackgroundStyle != "Glass") border = Color.FromArgb(40, fg.R, fg.G, fg.B);
-        var accent = Color.FromRgb(0x0A, 0x84, 0xFF);
+        var accent = Color.FromRgb(0x01, 0x7D, 0xFF);
 
-        // same corner radius as the dock (capped so a very round dock does not eat the first and last item)
-        double rad = Math.Clamp(Cfg.CornerRadius, 0, 22);
+        // glass menus have the measures of macOS 27.4; others follow the corners of the dock (capped so a very round dock does not eat the first and last item)
+        bool mac = Cfg.BackgroundStyle == "Glass"; double rad = mac ? 13 : Math.Clamp(Cfg.CornerRadius, 0, 22);
         menuRadius = rad;
         cm.Resources["MenuRadius"] = new CornerRadius(rad);
-        cm.Resources["MenuPad"] = new Thickness(Math.Max(5, rad * 0.45));
-        cm.Resources["ItemRadius"] = new CornerRadius(Math.Max(4, rad * 0.55));
+        cm.Resources["MenuPad"] = new Thickness(mac ? 5 : Math.Max(5, rad * 0.45));
+        cm.Resources["ItemRadius"] = new CornerRadius(mac ? 8 : Math.Max(4, rad * 0.55));
         cm.Resources["MenuShadowMargin"] = glassMenu ? new Thickness(0) : new Thickness(0, 0, 14, 16);
         cm.Resources["MenuShadow"] = glassMenu ? null : new DropShadowEffect { BlurRadius = 20, ShadowDepth = 5, Opacity = 0.35 };
         if (glassMenu)
@@ -93,8 +93,9 @@ public partial class DockWindow
         }
         cm.Resources["MenuBg"] = bg;
         cm.Resources["MenuBgSolid"] = bg;
-        cm.Resources["MenuFg"] = new SolidColorBrush(fg);
-        cm.Resources["MenuMuted"] = new SolidColorBrush(Color.FromArgb(130, fg.R, fg.G, fg.B));
+        cm.Resources["MenuFg"] = new SolidColorBrush(mac ? light ? Color.FromArgb(0xD8, 0, 0, 0) : Color.FromArgb(0xD8, 255, 255, 255) : fg);
+        cm.Resources["MenuLine"] = new SolidColorBrush(light ? Color.FromArgb(0x1A, 0, 0, 0) : Color.FromArgb(0x2E, 255, 255, 255));
+        cm.Resources["MenuMuted"] = new SolidColorBrush(Color.FromArgb((byte)(mac ? 0x50 : 130), fg.R, fg.G, fg.B));
         cm.Resources["MenuHover"] = new SolidColorBrush(accent);
         cm.Resources["MenuHoverFg"] = Brushes.White;
         cm.Resources["MenuBorder"] = new SolidColorBrush(Color.FromArgb((byte)Math.Min(border.A, (byte)110), border.R, border.G, border.B));

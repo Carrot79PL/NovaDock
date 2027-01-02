@@ -23,7 +23,7 @@ public partial class DockWindow
         baseX = (int)Math.Round(Left * s); baseY = (int)Math.Round(Top * s);
         baseSet = true;
         shiftX = shiftY = int.MinValue; // force the next ApplyShift to move
-        ApplyShift(view.WinShift);
+        ApplyShift(view.WinShift); LensStrip();
     }
 
     public void ApplyShift(double shiftDip)

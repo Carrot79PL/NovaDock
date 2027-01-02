@@ -51,7 +51,8 @@ public partial class DockWindow : Window
         RefreshRunning();
         SourceInitialized += (_, _) => InitOpen();
 
-        SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(PositionWindow);
+        UserPreferenceChangedEventHandler look = (_, _) => Dispatcher.BeginInvoke(MatchLook); SystemEvents.UserPreferenceChanged += look; Closed += (_, _) => SystemEvents.UserPreferenceChanged -= look;
+        Loaded += (_, _) => MatchLook();
         SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == "WorkArea") Dispatcher.BeginInvoke(PositionWindow); };
         SourceInitialized += (_, _) =>
         {
@@ -161,6 +162,7 @@ public partial class DockWindow : Window
     /// <summary>Called by the settings window after any change: live preview + delayed save.</summary>
     public void ApplyAll()
     {
+        Cfg.MatchSystem(SystemLook.Dark);
         Topmost = Cfg.AlwaysOnTop;
         UpdateAppBar();
         RegisterHotkeys();
@@ -169,6 +171,9 @@ public partial class DockWindow : Window
         UpdateGlass();
         Changed();
     }
+
+    /// <summary>Windows went light or dark: so does the dock.</summary>
+    void MatchLook() { if (!Cfg.MatchSystem(SystemLook.Dark)) return; view.ApplyStyle(); UpdateGlass(); Changed(); }
 
     public void ReplaceConfig(DockConfig c)
     {
@@ -199,6 +204,7 @@ public partial class DockWindow : Window
     void Changed()
     {
         saveTimer.Stop(); saveTimer.Start();
+        if (!Wanted().SetEquals(wanted)) RefreshRunning(); // a program just pinned gets its dot at once
         PlaceTemps(); if (Len_() != lastPositionedCount) { lastPositionedCount = Len_(); PositionWindow(); }
         view.Kick(); view.InvalidateVisual();
     }
@@ -207,11 +213,36 @@ public partial class DockWindow : Window
     // ---------- running indicator ----------
     public bool IsRunning(Slot s)
     {
-        if (s.Temp || lit.Contains(s)) return true; if (Explorer(KeyOf(s.Item))) return false; var p = KeyOf(s.Item) ?? "";
+        if (s.Temp || lit.Contains(s)) return true; var p = KeyFor(s) ?? ""; if (Explorer(p)) return false;
         return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && running.Contains(p);
     }
 
+    /// <summary>KeyOf, worked out again only when the path of the icon changes: this is asked for every icon in every frame.</summary>
+    static string KeyFor(Slot s)
+    {
+        if (s.KeyPath != s.Item.Path) { s.Key = KeyOf(s.Item); s.KeyPath = s.Item.Path; }
+        return s.Key;
+    }
+
+    HashSet<string> wanted = new(StringComparer.OrdinalIgnoreCase); bool scanning, scanAgain;
+    HashSet<string> Wanted() => view.Slots.Where(s => !s.Temp).Select(KeyFor).Where(k => k != null && !k.StartsWith("app:")).Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Which pinned programs run. Looks only at processes with the name of a pinned program, and not on the thread that draws.</summary>
     void RefreshRunning()
+    {
+        if (scanning) { scanAgain = true; return; }
+        var names = wanted = Wanted();
+        if (args.Contains("--snapshot")) { Took(Scan(names)); return; }
+        scanning = true;
+        Task.Run(() =>
+        {
+            HashSet<string> set = null; try { set = Scan(names); } catch { }
+            Dispatcher.BeginInvoke(() => { scanning = false; if (set != null) Took(set); if (scanAgain) { scanAgain = false; RefreshRunning(); } });
+        });
+    }
+    void Took(HashSet<string> set) { if (!set.SetEquals(running)) { running = set; view.InvalidateVisual(); } }
+
+    static HashSet<string> Scan(HashSet<string> names)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var sb = new System.Text.StringBuilder(1024);
@@ -219,6 +250,7 @@ public partial class DockWindow : Window
         {
             try
             {
+                if (!names.Contains(pr.ProcessName)) continue;
                 var h = OpenProcess(0x1000, false, pr.Id);
                 if (h == IntPtr.Zero) continue;
                 int len = sb.Capacity;
@@ -228,7 +260,7 @@ public partial class DockWindow : Window
             catch { }
             finally { pr.Dispose(); }
         }
-        if (!set.SetEquals(running)) { running = set; view.InvalidateVisual(); }
+        return set;
     }
 
     // ---------- actions ----------
@@ -357,6 +389,15 @@ public partial class DockWindow : Window
         var lk = new MenuItem { Header = "Zablokuj dok (bez dodawania, przesuwania i usuwania)", IsCheckable = true, IsChecked = Cfg.Locked };
         lk.Click += (_, _) => { Cfg.Locked = lk.IsChecked; Changed(); };
         cm.Items.Add(lk);
+        var dk = new MenuItem { Header = "Tryb ciemny (cały Windows)", IsCheckable = true, IsChecked = SystemLook.Dark };
+        dk.Click += (_, _) => SystemLook.Set(dk.IsChecked);
+        cm.Items.Add(dk);
+        if (Cfg.BackgroundStyle == "Glass" && Cfg.GlassBlur)
+        {
+            var sc = new MenuItem { Header = "Pokazuj dok na zrzutach i nagraniach", IsCheckable = true, IsChecked = Cfg.ShowInCaptures };
+            sc.Click += (_, _) => { Cfg.ShowInCaptures = sc.IsChecked; UpdateGlass(); Changed(); };
+            cm.Items.Add(sc);
+        }
         cm.Items.Add(MI("Ustawienia…", OpenSettings));
         cm.Items.Add(new Separator());
         cm.Items.Add(MI("Dodaj program lub plik…", () =>

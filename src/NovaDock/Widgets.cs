@@ -278,8 +278,10 @@ static class SysStats
 
     static double ghz; static bool ghzStarted;
     /// <summary>Current CPU clock in GHz (base clock x "% Processor Performance"), refreshed every 2 s off the UI thread; 0 until known.</summary>
+    static long ghzAsked;
     public static double CpuGhz()
     {
+        Volatile.Write(ref ghzAsked, Environment.TickCount64);
         if (!ghzStarted)
         {
             ghzStarted = true;
@@ -291,6 +293,7 @@ static class SysStats
                         "SELECT PercentProcessorPerformance, ProcessorFrequency FROM Win32_PerfFormattedData_Counters_ProcessorInformation WHERE Name='_Total'");
                     while (true)
                     {
+                        if (Environment.TickCount64 - Volatile.Read(ref ghzAsked) > 6000) { Thread.Sleep(1000); continue; } // nobody looks: a game runs, or the widget is gone
                         foreach (System.Management.ManagementObject o in s.Get())
                         {
                             double perf = Convert.ToDouble(o["PercentProcessorPerformance"]), mhz = Convert.ToDouble(o["ProcessorFrequency"]);

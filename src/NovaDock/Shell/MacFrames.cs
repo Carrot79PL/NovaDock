@@ -159,7 +159,7 @@ sealed class MacFrames : IDisposable
         int learntState = -1, learntW, learntH, learntStyle; Size drawn; string title = ""; bool active, over, painted; int hot = -1; float k = 1; Rectangle at;
         public Skin(IntPtr h, bool high) { H = h; this.high = high; }
         public override string ToString() => $"{kind}, caption {cap}, buttons {zoneW}x{zoneH}, bar {at}, {(Glass ? "glass" : "solid")}";
-        int StripH => (int)Math.Round(28 * k); int LightsW => (int)(74 * k); const int StyleBits = 0x00CF0000;
+        int StripH => (int)Math.Round(32 * k); int LightsW => (int)(78 * k); const int StyleBits = 0x00CF0000;
 
         Rectangle Frame(IntPtr h)
         {
@@ -370,7 +370,7 @@ sealed class MacFrames : IDisposable
             if (on == over) return; over = on;
             using var l = DrawLights(new Size(LightsW, at.Height)); lights.Paint(l, at.Location);
         }
-        int LightAt(int x) { for (int i = 0; i < 3; i++) if (Math.Abs(x - (20 + i * 20) * k) <= 10 * k) return i; return -1; }
+        int LightAt(int x) { for (int i = 0; i < 3; i++) if (Math.Abs(x - (16 + i * 23) * k) <= 11 * k) return i; return -1; }
         bool Can(int i) { int st = SN.GetWindowLong(H, SN.GWL_STYLE); return i == 0 || (i == 1 ? (st & 0x20000) != 0 : (st & 0x10000) != 0); }
         long lastDown; SN.POINT downAt; bool pulling, moving; Point held;
         public void ZoomNow() { if (!Can(2)) return; if (Motion) Rise(Frame(H), ZoomPlain); else ZoomPlain(); }
@@ -430,18 +430,18 @@ sealed class MacFrames : IDisposable
             float pad = 80 * k; var box = new RectangleF(pad, 0, s.Width - 2 * pad, s.Height); if (box.Width < 90 * k) { box = new RectangleF(pad, 0, s.Width - pad - 8 * k, s.Height); fmt.Alignment = StringAlignment.Near; }
             if (box.Width > 20 * k) g.DrawString(text, font, ink, box, fmt); return b;
         }
-        static readonly Color[] Lamp = { Color.FromArgb(0xFF, 0x5F, 0x57), Color.FromArgb(0xFE, 0xBC, 0x2E), Color.FromArgb(0x28, 0xC8, 0x40) };
+        static readonly Color[] Lamp = { Color.FromArgb(0xEE, 0x5C, 0x54), Color.FromArgb(0xFB, 0xBF, 0x00), Color.FromArgb(0x44, 0xBE, 0x00) }, LampLight = { Color.FromArgb(0xF5, 0x7D, 0x75), Color.FromArgb(0xFC, 0xC6, 0x23), Color.FromArgb(0x8A, 0xD4, 0x54) };
         void Light(Graphics g, int i, float cx, float cy, float d, bool can)
         {
-            bool deep = kind == Kind.Strip && tinted ? !lightBack : dark; var c = can && (active || over) ? Lamp[i] : deep ? Color.FromArgb(0x5A, 0x5A, 0x5E) : Color.FromArgb(0xCF, 0xCF, 0xD3); using (var br = new SolidBrush(c)) g.FillEllipse(br, cx - d / 2, cy - d / 2, d, d);
+            bool deep = kind == Kind.Strip && tinted ? !lightBack : dark; var c = can && (active || over) ? (deep ? Lamp : LampLight)[i] : deep ? Color.FromArgb(0x54, 0x54, 0x54) : Color.FromArgb(0xF2, 0xF2, 0xF6); using (var br = new SolidBrush(c)) g.FillEllipse(br, cx - d / 2, cy - d / 2, d, d);
             using (var rim = new Pen(Color.FromArgb(40, 0, 0, 0), Math.Max(1, 0.6f * k))) g.DrawEllipse(rim, cx - d / 2, cy - d / 2, d, d);
             if (!over || !can) return; float q = d * 0.21f; using var pen = new Pen(Color.FromArgb(150, 0, 0, 0), 1.3f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             if (i == 0) { g.DrawLine(pen, cx - q, cy - q, cx + q, cy + q); g.DrawLine(pen, cx - q, cy + q, cx + q, cy - q); } else { g.DrawLine(pen, cx - q * 1.2f, cy, cx + q * 1.2f, cy); if (i == 2) g.DrawLine(pen, cx, cy - q * 1.2f, cx, cy + q * 1.2f); }
         }
-        Bitmap DrawLights(Size s) { var b = Blank(s); using var g = Graphics.FromImage(b); g.SmoothingMode = SmoothingMode.AntiAlias; for (int i = 0; i < 3; i++) Light(g, i, (20 + i * 20) * k, s.Height / 2f, 13 * k, Can(i)); return b; }
+        Bitmap DrawLights(Size s) { var b = Blank(s); using var g = Graphics.FromImage(b); g.SmoothingMode = SmoothingMode.AntiAlias; for (int i = 0; i < 3; i++) Light(g, i, (16 + i * 23) * k, s.Height / 2f, 14 * k, Can(i)); return b; }
     }
 
-    static Color Back(bool dark) => dark ? Color.FromArgb(0x2B, 0x2B, 0x2F) : Color.FromArgb(0xF0, 0xF0, 0xF3);
+    static Color Back(bool dark) => dark ? Color.FromArgb(0x28, 0x28, 0x28) : Color.FromArgb(0xFF, 0xFF, 0xFF);
     /// <summary>Title in the colour of our bar, so that nothing of the original shows when the window moves faster than the bar.</summary>
     static bool Colours(IntPtr h, bool on, bool dark)
     {

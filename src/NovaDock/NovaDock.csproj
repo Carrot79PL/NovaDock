@@ -28,6 +28,12 @@
     <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
     <PackageReference Include="ManagedShell" Version="0.0.382" />
     <PackageReference Include="System.Management" Version="11.0.1" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.9.0" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="LiquidGlass.hlsl" LogicalName="LiquidGlass.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <None Include="THIRD-PARTY.md" CopyToOutputDirectory="PreserveNewest" />

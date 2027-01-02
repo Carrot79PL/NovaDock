@@ -5,7 +5,7 @@
         <Setter Property="OverridesDefaultStyle" Value="True"/>
         <Setter Property="HasDropShadow" Value="True"/> <!-- makes WPF give the popup a transparent (layered) window -->
         <Setter Property="Foreground" Value="{DynamicResource MenuFg}"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="14"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
@@ -24,7 +24,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Separator">
-                    <Border Height="1" Margin="10,4" Background="{DynamicResource MenuBorder}"/>
+                    <Border Height="1" Margin="25.5,5,11,5" Background="{DynamicResource MenuLine}"/>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -37,10 +37,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
                     <Grid>
-                        <Border x:Name="Bd" CornerRadius="{DynamicResource ItemRadius}" Padding="8,5,10,5" Background="Transparent" MinWidth="220">
+                        <Border x:Name="Bd" CornerRadius="{DynamicResource ItemRadius}" Padding="7,0,10,0" MinHeight="24" Background="Transparent" MinWidth="200">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="20"/>
+                                    <ColumnDefinition Width="18.5"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>

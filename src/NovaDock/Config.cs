@@ -26,6 +26,7 @@ public class DockConfig
     public double IconSize { get; set; } = 54;
     public double ZoomSize { get; set; } = 110;
     public double ZoomRange { get; set; } = 2.6;   // in icons
+    public double IconInset { get; set; } = 0;     // empty margin inside the tile, as a share of it (macOS: about 0.1)
     public double Spacing { get; set; } = 8;
     public double Padding { get; set; } = 9;
     public double BottomMargin { get; set; } = 6;
@@ -71,10 +72,27 @@ public class DockConfig
     public bool GlassBlur { get; set; } = true;          // blur what is behind the dock
     public bool GlassFrosted { get; set; } = false;      // frosted (milky) instead of clear blur
 
+    public bool ShowInCaptures { get; set; } = false;    // plain blur, so that screenshots and recordings show the dock (see GlassLens)
+    // light and dark mode: the colours of the mode that is not in use wait in OtherColors
+    public bool FollowSystem { get; set; }
+    public bool LookDark { get; set; }
+    public string[] OtherColors { get; set; }
+
+    string[] Colors() => new[] { BackgroundColor, BackgroundColor2, BorderColor, LabelColor, LabelBackground };
+    /// <summary>Puts on the colours of the given mode and keeps the present ones for the way back. True: something changed.</summary>
+    public bool MatchSystem(bool dark)
+    {
+        if (!FollowSystem || LookDark == dark) return false;
+        var to = OtherColors is { Length: 5 } o && o.All(x => !string.IsNullOrEmpty(x)) ? o : LiquidGlass(dark).Colors();
+        OtherColors = Colors(); LookDark = dark;
+        BackgroundColor = to[0]; BackgroundColor2 = to[1]; BorderColor = to[2]; LabelColor = to[3]; LabelBackground = to[4];
+        return true;
+    }
+
     public List<DockItem> Items { get; set; } = new();
 
     // what a theme carries: appearance only, never items or placement
-    static readonly HashSet<string> NotTheme = new() { nameof(ShowOpen), nameof(StartGiven), nameof(Gen), nameof(Items), nameof(Version), nameof(Edge), nameof(Monitor), nameof(Alignment), nameof(AlongOffset), nameof(AlwaysOnTop), nameof(Theme), nameof(AutoHide), nameof(HideDelayMs), nameof(ReserveEdge), nameof(WindowPreviews), nameof(ClickRunning), nameof(Name), nameof(GameMode), nameof(HotkeyMods), nameof(Locked) };
+    static readonly HashSet<string> NotTheme = new() { nameof(ShowOpen), nameof(StartGiven), nameof(Gen), nameof(Items), nameof(Version), nameof(Edge), nameof(Monitor), nameof(Alignment), nameof(AlongOffset), nameof(AlwaysOnTop), nameof(Theme), nameof(AutoHide), nameof(HideDelayMs), nameof(ReserveEdge), nameof(WindowPreviews), nameof(ClickRunning), nameof(Name), nameof(GameMode), nameof(HotkeyMods), nameof(Locked), nameof(ShowInCaptures) };
     public static IEnumerable<System.Reflection.PropertyInfo> ThemeProps() =>
         typeof(DockConfig).GetProperties().Where(p => p.CanWrite && !NotTheme.Contains(p.Name));
     public void ApplyTheme(DockConfig t) { foreach (var p in ThemeProps()) p.SetValue(this, p.GetValue(t)); }
@@ -83,8 +101,10 @@ public class DockConfig
     public static Dictionary<string, DockConfig> BuiltInThemes()
     {
         var d = new Dictionary<string, DockConfig>();
-        d["Liquid Glass – jasny (domyślny)"] = LiquidGlass(false);
-        d["Liquid Glass – ciemny"] = LiquidGlass(true);
+        var auto = LiquidGlass(SystemLook.Dark); auto.FollowSystem = true;
+        d["Liquid Glass – jak w macOS, zgodny z trybem Windows (domyślny)"] = auto;
+        d["Liquid Glass – zawsze jasny"] = LiquidGlass(false);
+        d["Liquid Glass – zawsze ciemny"] = LiquidGlass(true);
         d["Grafit"] = new DockConfig();
         d["Jasny"] = new DockConfig { BackgroundColor = "#C8F4F5F8", BorderColor = "#30000000", LabelColor = "#FF1C1F26", LabelBackground = "#F0FFFFFF" };
         d["Szkło"] = new DockConfig { BackgroundColor = "#33FFFFFF", BorderColor = "#66FFFFFF", CornerRadius = 22, Padding = 11 };
@@ -95,16 +115,16 @@ public class DockConfig
         return d;
     }
 
-    /// <summary>Glass bar in the spirit of macOS "Liquid Glass": clear blur, light rim, soft sheen, pill labels.</summary>
+    /// <summary>The Dock of macOS 27.4. Sizes and the dark colours are measured; the light colours are not.</summary>
     public static DockConfig LiquidGlass(bool dark) => new()
     {
         BackgroundStyle = "Glass", GlassBlur = true, GlassFrosted = false,
-        BackgroundColor = dark ? "#66161618" : "#30FFFFFF",
-        BorderColor = dark ? "#59FFFFFF" : "#B3FFFFFF", BorderThickness = 1,
-        IconSize = 56, ZoomSize = 100, ZoomRange = 2.4, Spacing = 7, Padding = 8, CornerRadius = 26, BottomMargin = 8,
-        FontFamily = AppleFont.Name, FontSize = 13, BoldLabels = true,
+        BackgroundColor = dark ? "#38575757" : "#30FFFFFF",
+        BorderColor = dark ? "#3DFFFFFF" : "#B3FFFFFF", BorderThickness = 1,
+        IconSize = 49, ZoomSize = 128, ZoomRange = 3.1, IconInset = 0.0975, Spacing = 4, Padding = 10, CornerRadius = 21.5, BottomMargin = 5.5, LookDark = dark,
+        FontFamily = AppleFont.Name, FontSize = 13, BoldLabels = false,
         LabelColor = dark ? "#FFF5F5F7" : "#FF1D1D1F",
-        LabelBackground = dark ? "#D92C2C2E" : "#E6F2F2F5",
+        LabelBackground = dark ? "#E0464648" : "#E6F2F2F5",
         AnimSpeed = 1.1,
     };
 
@@ -112,7 +132,7 @@ public class DockConfig
     {
         var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         var sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        var c = LiquidGlass(false);
+        var c = LiquidGlass(SystemLook.Dark); c.FollowSystem = true;
         c.Items = new List<DockItem>
         {
             new DockItem { Label = "Eksplorator plików", Path = System.IO.Path.Combine(win, "explorer.exe") },

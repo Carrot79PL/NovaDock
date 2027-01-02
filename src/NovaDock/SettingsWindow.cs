@@ -43,12 +43,12 @@ public partial class SettingsWindow : Window
     {
         dark = SystemDark();
         SolidColorBrush B(uint argb) { var b = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb)); b.Freeze(); return b; }
-        Ink = B(dark ? 0xFFF5F5F7 : 0xFF1D1D1F); Muted = B(dark ? 0xFF98989D : 0xFF86868B);
-        Hair = B(dark ? 0xFF3A3A3C : 0xFFE3E3E8); CardBg = B(dark ? 0xFF2C2C2E : 0xFFFFFFFF);
-        SideBg = B(dark ? 0x661C1C1Eu : 0x55EEEEF2u); MainBg = B(dark ? 0xFF1E1E20 : 0xFFF5F5F7);
+        Ink = B(dark ? 0xD8FFFFFF : 0xD8000000); Muted = B(dark ? 0x8CFFFFFF : 0x7F000000); // measured on macOS 27.4, like the other colours here
+        Hair = B(dark ? 0x1FFFFFFFu : 0x1A000000u); CardBg = B(dark ? 0xFF282828 : 0xFFF8F8F8);
+        SideBg = B(dark ? 0xFF2F2F2D : 0xFFF1F1F1); MainBg = B(dark ? 0xFF202020 : 0xFFFFFFFF);
         Resources["Ink"] = Ink; Resources["Muted"] = Muted;
-        Resources["CtlBg"] = B(dark ? 0xFF3A3A3C : 0xFFFFFFFF); Resources["CtlBorder"] = B(dark ? 0xFF4A4A4E : 0xFFCFCFD4);
-        Resources["TrackOff"] = B(dark ? 0xFF48484A : 0xFFE2E2E7); Resources["PopupBg"] = B(dark ? 0xFF2C2C2E : 0xFFF8F8FA);
+        Resources["CtlBg"] = B(dark ? 0xFF3C3C3C : 0xFFE9E9E9); Resources["CtlBorder"] = B(dark ? 0x1FFFFFFFu : 0x1A000000u); Resources["FieldBg"] = B(dark ? 0xFF161616 : 0xFFFFFFFF);
+        Resources["TrackOff"] = B(dark ? 0xFF464646 : 0xFFE0E0E0); Resources["PopupBg"] = B(dark ? 0xFF2C2C2E : 0xFFF8F8FA);
         Resources["HoverBg"] = B(dark ? 0xFF3A3A3C : 0xFFF0F0F3);
         Foreground = Ink;
         var h = new WindowInteropHelper(this).Handle;
@@ -82,7 +82,7 @@ public partial class SettingsWindow : Window
         Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnSysPref;
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
-            CaptionHeight = 52, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6),
+            CaptionHeight = 66, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6),
             UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0)
         });
         SourceInitialized += (_, _) =>
@@ -143,7 +143,7 @@ public partial class SettingsWindow : Window
         // content
         var main = new DockPanel { Background = MainBg };
         Grid.SetColumn(main, 1);
-        pageTitle = new TextBlock { FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28, 0, 0, 0), Height = 52, Padding = new Thickness(0, 14, 0, 0) };
+        pageTitle = new TextBlock { FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28, 0, 0, 0), Height = 66, Padding = new Thickness(0, 21, 0, 0) };
         DockPanel.SetDock(pageTitle, Dock.Top);
         main.Children.Add(pageTitle);
 
@@ -154,7 +154,7 @@ public partial class SettingsWindow : Window
             host.ReplaceConfig(c);
             ShowPage(pageIndex);
         };
-        var done = new Button { Content = "Gotowe", IsDefault = true, Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(22, 5, 22, 5) };
+        var done = new Button { Content = "Gotowe", IsDefault = true, Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(18, 0, 18, 0) };
         done.Click += (_, _) => Close();
         var hint = new TextBlock { Text = "Zmiany widać od razu na doku i zapisują się automatycznie.", Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         var bottom = new DockPanel { Margin = new Thickness(28, 10, 24, 16) };
@@ -175,22 +175,22 @@ public partial class SettingsWindow : Window
 
     UIElement TrafficLights()
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Height = 52, Margin = new Thickness(20, 0, 0, 0) };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Height = 52, Margin = new Thickness(19, 0, 0, 0) };
         var glyphs = new List<TextBlock>();
         void Light(Color c, string glyph, Action a)
         {
             var t = new TextBlock { Text = glyph, FontSize = 9, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0), Visibility = Visibility.Hidden };
             glyphs.Add(t);
-            var g = new Grid { Width = 13, Height = 13, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+            var g = new Grid { Width = 14, Height = 14, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
             g.Children.Add(new System.Windows.Shapes.Ellipse { Fill = new SolidColorBrush(c), Stroke = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)), StrokeThickness = 0.6 });
             g.Children.Add(t);
             g.MouseLeftButtonUp += (_, _) => a();
             WindowChrome.SetIsHitTestVisibleInChrome(g, true);
             panel.Children.Add(g);
         }
-        Light(Color.FromRgb(0xFF, 0x5F, 0x57), "✕", Close);
-        Light(Color.FromRgb(0xFE, 0xBC, 0x2E), "–", () => WindowState = WindowState.Minimized);
-        Light(Color.FromRgb(0x28, 0xC8, 0x40), "+", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
+        Light(dark ? Color.FromRgb(0xEE, 0x5C, 0x54) : Color.FromRgb(0xF5, 0x7D, 0x75), "✕", Close);
+        Light(dark ? Color.FromRgb(0xFB, 0xBF, 0x00) : Color.FromRgb(0xFC, 0xC6, 0x23), "–", () => WindowState = WindowState.Minimized);
+        Light(dark ? Color.FromRgb(0x44, 0xBE, 0x00) : Color.FromRgb(0x8A, 0xD4, 0x54), "+", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
         panel.MouseEnter += (_, _) => glyphs.ForEach(x => x.Visibility = Visibility.Visible);
         panel.MouseLeave += (_, _) => glyphs.ForEach(x => x.Visibility = Visibility.Hidden);
         return panel;
@@ -230,7 +230,7 @@ public partial class SettingsWindow : Window
             card = new StackPanel();
             page.Children.Add(new Border
             {
-                Background = CardBg, CornerRadius = new CornerRadius(10), BorderBrush = Hair, BorderThickness = new Thickness(0.8),
+                Background = CardBg, CornerRadius = new CornerRadius(12),
                 Margin = new Thickness(0, afterHeader || page.Children.Count == 0 ? 0 : 12, 0, 0), Child = card
             });
             afterHeader = false;
@@ -379,6 +379,7 @@ public partial class SettingsWindow : Window
             double ratio = Cfg.ZoomSize / Math.Max(1, Cfg.IconSize);
             Cfg.IconSize = v; Cfg.ZoomSize = Math.Round(v * ratio);
         }, " px");
+        Slider(p, "Margines wokół ikon", 0, 25, () => Math.Round(Cfg.IconInset * 100), v => Cfg.IconInset = v / 100, " %");
         Slider(p, "Odstęp między ikonami", 0, 40, () => Cfg.Spacing, v => Cfg.Spacing = v, " px");
         if (host.IsMain) { Check(p, "Pokazuj otwarte programy, których nie ma w doku", () => Cfg.ShowOpen, v => { Cfg.ShowOpen = v; host.RefreshOpen(); }); Check(p, "Ikona Start", () => host.HasStart, v => host.HasStart = v); }
         Check(p, "Kropka pod uruchomionymi programami", () => Cfg.ShowRunning, v => Cfg.ShowRunning = v);
@@ -399,13 +400,21 @@ public partial class SettingsWindow : Window
     UIElement BackgroundPage()
     {
         var p = Page();
+        Header(p, "Tryb jasny i ciemny");
+        Combo(p, "Wygląd całego Windows", new[] { ("Light", "Jasny"), ("Dark", "Ciemny") }, () => SystemLook.Dark ? "Dark" : "Light", v => SystemLook.Set(v == "Dark"));
+        Check(p, "Zmieniaj kolory doku razem z trybem Windows", () => Cfg.FollowSystem, v => { if (v) { var b = DockView.C(Cfg.BackgroundColor, Colors.White); Cfg.LookDark = b.R * 0.3 + b.G * 0.59 + b.B * 0.11 < 128; Cfg.OtherColors = null; } Cfg.FollowSystem = v; });
+        Foot("Każdy tryb pamięta własne kolory doku. Zmiana kolorów niżej dotyczy trybu, który jest teraz włączony.");
         Header(p, "Tło doku");
         Combo(p, "Rodzaj tła", new[] { ("Glass", "Szkło (Liquid Glass)"), ("Solid", "Jednolity kolor"), ("Gradient", "Gradient (dwa kolory)"), ("Image", "Obrazek"), ("None", "Bez tła") },
             () => Cfg.BackgroundStyle, v => { Cfg.BackgroundStyle = v; BuildUi(pageIndex); });
         if (Cfg.BackgroundStyle != "None")
         {
             if (Cfg.BackgroundStyle == "Glass")
+            {
                 Check(p, "Rozmywaj tło pod szkłem", () => Cfg.GlassBlur, v => Cfg.GlassBlur = v);
+                Check(p, "Pokazuj dok na zrzutach i nagraniach", () => Cfg.ShowInCaptures, v => Cfg.ShowInCaptures = v);
+                Foot("Prawdziwe szkło załamuje obraz spod doku, ale Windows pomija wtedy dok na zrzutach ekranu, nagraniach i przy udostępnianiu. Po włączeniu tej opcji dok ma zwykłe rozmycie i widać go wszędzie.");
+            }
             ColorRow(p, Cfg.BackgroundStyle switch { "Image" => "Krycie obrazka", "Glass" => "Zabarwienie szkła", _ => "Kolor" }, () => Cfg.BackgroundColor, v => Cfg.BackgroundColor = v);
             if (Cfg.BackgroundStyle == "Gradient") ColorRow(p, "Drugi kolor", () => Cfg.BackgroundColor2, v => Cfg.BackgroundColor2 = v);
             if (Cfg.BackgroundStyle == "Image")

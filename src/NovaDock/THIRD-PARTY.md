@@ -1,5 +1,11 @@
 # Third-party code in NovaDock
 
+## Vortice.Windows, SharpGen
+
+https://github.com/amerkoleci/Vortice.Windows, https://github.com/SharpGenTools/SharpGenTools
+
+Direct3D 11, DXGI and DirectComposition for .NET, used by `GlassLens.cs`. MIT License, used as NuGet packages.
+
 ## Atoll (dynamic-island-windows)
 
 https://github.com/Fuwni/dynamic-island-windows

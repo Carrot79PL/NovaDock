@@ -114,22 +114,27 @@ public partial class DockWindow
                         FetchWeather(sl);
                     break;
                 default:
-                    if (sl.Item.Path == RecycleBin && (force || tick % 3 == 0))
+                    if (sl.Item.Path == RecycleBin && (force || tick % 3 == 0) && !sl.Fetching)
                     {
-                        var (cnt, bytes) = SysStats.RecycleBin();
-                        if (force || sl.State is not long old || old != cnt)
-                        {
-                            sl.State = cnt;
-                            // own empty / full icon: the shell's icon for the bin is cached and goes stale
-                            if (string.IsNullOrEmpty(sl.Item.IconPath)) { var ri = IconLoader.RecycleIcon(cnt > 0); if (Environment.GetCommandLineArgs().Contains("--debug-bin")) Log($"bin cnt={cnt} icon={(ri == null ? "null" : ri.Width.ToString())}"); sl.Image = ri ?? sl.Image; }
-                            sl.DynLabel = cnt <= 0 ? $"{sl.Item.Label} (pusty)" : $"{sl.Item.Label}: {cnt} elem. ({Size(bytes)})";
-                            changed = true;
-                        }
+                        sl.Fetching = true; var bin = sl; // counting a full bin takes time: not on the thread that draws
+                        Task.Run(SysStats.RecycleBin).ContinueWith(t => Dispatcher.BeginInvoke(() => { bin.Fetching = false; if (t.IsCompletedSuccessfully) Bin(bin, t.Result.count, t.Result.bytes, force); }));
                     }
                     break;
             }
         }
         if (changed) view.InvalidateVisual();
+    }
+
+    void Bin(Slot sl, long cnt, long bytes, bool force)
+    {
+        if (force || sl.State is not long old || old != cnt)
+        {
+            sl.State = cnt;
+            // own empty / full icon: the shell's icon for the bin is cached and goes stale
+            if (string.IsNullOrEmpty(sl.Item.IconPath)) { var ri = IconLoader.RecycleIcon(cnt > 0); if (Environment.GetCommandLineArgs().Contains("--debug-bin")) Log($"bin cnt={cnt} icon={(ri == null ? "null" : ri.Width.ToString())}"); sl.Image = ri ?? sl.Image; }
+            sl.DynLabel = cnt <= 0 ? $"{sl.Item.Label} (pusty)" : $"{sl.Item.Label}: {cnt} elem. ({Size(bytes)})";
+            view.InvalidateVisual();
+        }
     }
 
     static string Size(long b) => b >= 1L << 30 ? $"{b / 1073741824.0:0.0} GB" : b >= 1 << 20 ? $"{b / 1048576.0:0} MB" : $"{b / 1024.0:0} KB";
@@ -375,7 +380,7 @@ public partial class DockWindow
     {
         bool show = !gameHidden && !userHidden;
         if (show && !IsVisible) { Show(); runTimer.Start(); RefreshWidgets(true); }
-        else if (!show && IsVisible) { ClosePreview(); Hide(); backdrop?.Hide(); runTimer.Stop(); }
+        else if (!show && IsVisible) { ClosePreview(); Hide(); lens?.Rest(); backdrop?.Hide(); runTimer.Stop(); }
     }
 
     bool FullscreenOnMyMonitor()

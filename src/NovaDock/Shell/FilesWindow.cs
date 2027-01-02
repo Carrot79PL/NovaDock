@@ -101,7 +101,7 @@ public partial class FilesWindow : Window
         Title = "Nova Files"; Width = 1180; Height = 760; MinWidth = 720; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Brushes.Transparent;
         FontFamily = AppleFont.Ui; FontSize = 13; UseLayoutRounding = true;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/NovaDock;component/Shell/FilesTheme.xaml") });
-        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 60, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });
+        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 66, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });
         SourceInitialized += (_, _) =>
         {
             hwnd = new WindowInteropHelper(this).Handle; HwndSource.FromHwnd(hwnd).AddHook(Hook);
@@ -113,13 +113,13 @@ public partial class FilesWindow : Window
         tint = new Border(); root.Children.Add(tint);
         var grid = new Grid(); grid.ColumnDefinitions.Add(new() { Width = new GridLength(236) }); grid.ColumnDefinitions.Add(new()); grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); root.Children.Add(grid);
 
-        // sidebar: a pane of glass floating inside the window
+        // sidebar: a pane of glass over the whole height of the window, as in macOS 27.4
         var sp = new DockPanel(); var lights = Lights(); DockPanel.SetDock(lights, Dock.Top); sp.Children.Add(lights);
-        sp.Children.Add(new ScrollViewer { Content = side, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(8, 0, 2, 8) }); var pane = Pane(sp, 16); pane.Margin = new Thickness(8); grid.Children.Add(pane);
+        sp.Children.Add(new ScrollViewer { Content = side, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(8, 0, 2, 8) }); var pane = Pane(sp, 0); pane.BorderThickness = new Thickness(0, 0, 0.8, 0); grid.Children.Add(pane);
 
         // toolbar: groups of buttons in glass capsules
         var main = new DockPanel { Margin = new Thickness(4, 0, 0, 0) }; Grid.SetColumn(main, 1); grid.Children.Add(main);
-        var bar = new DockPanel { Height = 60, Margin = new Thickness(4, 0, 12, 0) }; DockPanel.SetDock(bar, Dock.Top); main.Children.Add(bar);
+        var bar = new DockPanel { Height = 66, Margin = new Thickness(4, 0, 12, 0) }; DockPanel.SetDock(bar, Dock.Top); main.Children.Add(bar);
         back = Btn("\uE76B", () => Step(tab.Back, tab.Fwd), "Wstecz (Alt+←)"); fwd = Btn("\uE76C", () => Step(tab.Fwd, tab.Back), "Dalej (Alt+→)"); up = Btn("\uE74A", Up, "Folder wyżej (Alt+↑)");
         var nav = Group(back, fwd, up); DockPanel.SetDock(nav, Dock.Left); bar.Children.Add(nav);
         var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(right, Dock.Right); bar.Children.Add(right);
@@ -172,8 +172,8 @@ public partial class FilesWindow : Window
     // ---------- look ----------
     void Colors_()
     {
-        dark = SN.SystemDark(); SolidColorBrush B(uint c) { var b = new SolidColorBrush(Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c)); b.Freeze(); return b; }
-        Foreground = B(dark ? 0xFFF5F5F7 : 0xFF1D1D1F); Resources["Ink"] = Foreground; Resources["Hover"] = B(dark ? 0x1EFFFFFFu : 0x12000000u); Resources["Select"] = B(dark ? 0x660A84FFu : 0x550A84FFu); Resources["SelectEdge"] = B(0x990A84FF);
+        dark = SN.SystemDark(); Lamps(); SolidColorBrush B(uint c) { var b = new SolidColorBrush(Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c)); b.Freeze(); return b; }
+        Foreground = B(dark ? 0xD8FFFFFF : 0xD8000000); Resources["Ink"] = Foreground; Resources["Hover"] = B(dark ? 0x1EFFFFFFu : 0x12000000u); Resources["Select"] = B(dark ? 0x66017DFFu : 0x55017DFFu); Resources["SelectEdge"] = B(0x99017DFF);
         Resources["Cap"] = B(dark ? 0x1FFFFFFFu : 0x99FFFFFFu); Resources["Panel"] = B(dark ? 0x17FFFFFFu : 0x8CFFFFFFu); Resources["On"] = B(dark ? 0x38FFFFFFu : 0x1F000000u); Resources["Edge"] = B(dark ? 0x26FFFFFFu : 0x59FFFFFFu);
         var spec = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.35, 1) }; foreach (var (o, a2) in new[] { (0.0, dark ? 110 : 255), (0.28, dark ? 28 : 120), (0.72, dark ? 16 : 90), (1.0, dark ? 62 : 200) }) spec.GradientStops.Add(new GradientStop(Color.FromArgb((byte)a2, 255, 255, 255), o)); spec.Freeze(); Resources["Spec"] = spec; // light caught by the edge of the glass
         Shade(false);
@@ -251,15 +251,16 @@ public partial class FilesWindow : Window
         var b = new Border { Width = 32, Height = 28, CornerRadius = new CornerRadius(14), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 1, 0), ToolTip = tip, Child = new TextBlock { Text = g, FontFamily = Glyphs, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
         b.MouseEnter += (_, _) => { if (b.Tag is not true) b.SetResourceReference(Border.BackgroundProperty, "Hover"); }; b.MouseLeave += (_, _) => { if (b.Tag is not true) b.Background = Brushes.Transparent; }; b.MouseLeftButtonUp += (_, e) => { e.Handled = true; a(); }; WindowChrome.SetIsHitTestVisibleInChrome(b, true); return b;
     }
+    readonly List<(Border b, uint dark, uint light)> lamps = new(); void Lamps() { foreach (var (b, d, l) in lamps) { uint c = dark ? d : l; b.Background = new SolidColorBrush(Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c)); } }
     UIElement Lights()
     {
-        var p = new StackPanel { Orientation = Orientation.Horizontal, Height = 46, Margin = new Thickness(16, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left }; var gl = new List<TextBlock>();
-        void L(uint c, string g, Action a)
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Height = 52, Margin = new Thickness(19, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left }; var gl = new List<TextBlock>();
+        void L(uint c, uint c2, string g, Action a)
         {
             var t = new TextBlock { Text = g, FontSize = 9, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0), Visibility = Visibility.Hidden }; gl.Add(t);
-            var b = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c)), Child = t }; b.MouseLeftButtonUp += (_, _) => a(); WindowChrome.SetIsHitTestVisibleInChrome(b, true); p.Children.Add(b);
+            var b = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center, Child = t }; lamps.Add((b, c, c2)); b.MouseLeftButtonUp += (_, _) => a(); WindowChrome.SetIsHitTestVisibleInChrome(b, true); p.Children.Add(b);
         }
-        L(0xFF5F57, "✕", Close); L(0xFEBC2E, "–", () => WindowState = WindowState.Minimized); L(0x28C840, "+", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
+        L(0xEE5C54, 0xF57D75, "✕", Close); L(0xFBBF00, 0xFCC623, "–", () => WindowState = WindowState.Minimized); L(0x44BE00, 0x8AD454, "+", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
         p.MouseEnter += (_, _) => gl.ForEach(x => x.Visibility = Visibility.Visible); p.MouseLeave += (_, _) => gl.ForEach(x => x.Visibility = Visibility.Hidden); return p;
     }
     Grid Head()

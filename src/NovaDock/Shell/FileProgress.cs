@@ -110,12 +110,12 @@ class FileProgress : Window
     {
         Title = "Operacje na plikach"; Width = Wide; SizeToContent = SizeToContent.Height; WindowStartupLocation = WindowStartupLocation.Manual; ResizeMode = ResizeMode.CanMinimize; Background = Brushes.Transparent; ShowActivated = false; FontFamily = AppleFont.Ui; FontSize = 13; UseLayoutRounding = true;
         try { Icon = IconLoader.Shell(Environment.ProcessPath, 64, 0x1 | 0x4); } catch { }
-        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 38, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(0), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });
+        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 32, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(0), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });
         var wa = SystemParameters.WorkArea; Left = wa.Left + (wa.Width - Wide) / 2; Top = wa.Top + wa.Height * 0.2;
         SourceInitialized += (_, _) => { hwnd = new WindowInteropHelper(this).Handle; SN.SetWindowLong(hwnd, SN.GWL_STYLE, SN.GetWindowLong(hwnd, SN.GWL_STYLE) & ~0x00080000); HwndSource.FromHwnd(hwnd).AddHook(Hook); HwndSource.FromHwnd(hwnd).CompositionTarget.BackgroundColor = Colors.Transparent; SN.Attr(hwnd, 20, dark ? 1 : 0); SN.Attr(hwnd, 33, 2); SN.Attr(hwnd, 38, 3); };
-        dark = SN.SystemDark(); Foreground = B(dark ? 0xFFF5F5F7 : 0xFF1D1D1F); tint = new Border { Background = B(dark ? 0x8C1E1E22u : 0x8CF4F5F8u) };
+        dark = SN.SystemDark(); Foreground = B(dark ? 0xD8FFFFFF : 0xD8000000); tint = new Border { Background = B(dark ? 0x8C1E1E22u : 0x8CF4F5F8u) };
         title = new TextBlock { FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var head = new Grid { Height = 38, Children = { title, Lights() } }; var all = new DockPanel { Margin = new Thickness(0, 0, 0, 8) }; DockPanel.SetDock(head, Dock.Top); all.Children.Add(head); all.Children.Add(rows); Content = new Grid { Children = { tint, all } };
+        var head = new Grid { Height = 32, Children = { title, Lights() } }; var all = new DockPanel { Margin = new Thickness(0, 0, 0, 8) }; DockPanel.SetDock(head, Dock.Top); all.Children.Add(head); all.Children.Add(rows); Content = new Grid { Children = { tint, all } };
         beat = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Normal, (_, _) => Beat(), Dispatcher); Closed += (_, _) => { beat.Stop(); if (shown == this) shown = null; };
     }
     /// <summary>On top of the other windows once, without taking the keyboard; never over a full-screen game.</summary>
@@ -127,11 +127,11 @@ class FileProgress : Window
     /// <summary>As in Finder: only the yellow one works; the work is stopped with the button in its own row.</summary>
     UIElement Lights()
     {
-        var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent }; TextBlock minus = null;
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(9, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent }; TextBlock minus = null;
         foreach (var on in new[] { false, true, false })
         {
             var t = new TextBlock { Text = on ? "–" : "", FontSize = 9, FontWeight = FontWeights.Bold, Foreground = B(0x96000000), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0), Visibility = Visibility.Hidden };
-            var b = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Background = on ? B(0xFFFEBC2E) : B(dark ? 0x30FFFFFFu : 0x24000000u), Child = t }; if (on) { minus = t; b.MouseLeftButtonUp += (_, _) => WindowState = WindowState.Minimized; WindowChrome.SetIsHitTestVisibleInChrome(b, true); } p.Children.Add(b);
+            var b = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center, Background = on ? B(dark ? 0xFFFBBF00 : 0xFFFCC623) : B(dark ? 0x30FFFFFFu : 0x24000000u), Child = t }; if (on) { minus = t; b.MouseLeftButtonUp += (_, _) => WindowState = WindowState.Minimized; WindowChrome.SetIsHitTestVisibleInChrome(b, true); } p.Children.Add(b);
         }
         p.MouseEnter += (_, _) => minus.Visibility = Visibility.Visible; p.MouseLeave += (_, _) => minus.Visibility = Visibility.Hidden; return p;
     }
@@ -155,8 +155,8 @@ class FileProgress : Window
         {
             Job = j; ColumnDefinitions.Add(new() { Width = new GridLength(58) }); ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             Children.Add(Art(j)); name = new TextBlock { Text = j.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.Medium }; line = new TextBlock { FontSize = 11.5, Opacity = 0.62, TextTrimming = TextTrimming.CharacterEllipsis };
-            fill = new Border { CornerRadius = new CornerRadius(3), Background = B(0xFF0A84FF), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; slide = new Border { CornerRadius = new CornerRadius(3), Background = B(0xFF0A84FF), HorizontalAlignment = HorizontalAlignment.Left, Width = 90, RenderTransform = move, Visibility = Visibility.Collapsed };
-            track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = B(dark ? 0x2EFFFFFFu : 0x1F000000u), Margin = new Thickness(0, 7, 0, 6), Child = new Grid { Children = { fill, slide } } }; track.SizeChanged += (_, e) => track.Clip = new RectangleGeometry(new Rect(e.NewSize), 3, 3);
+            fill = new Border { CornerRadius = new CornerRadius(4), Background = B(0xFF017DFF), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; slide = new Border { CornerRadius = new CornerRadius(3), Background = B(0xFF0A84FF), HorizontalAlignment = HorizontalAlignment.Left, Width = 90, RenderTransform = move, Visibility = Visibility.Collapsed };
+            track = new Border { Height = 8, CornerRadius = new CornerRadius(4), Background = B(dark ? 0x2EFFFFFFu : 0x1F000000u), Margin = new Thickness(0, 7, 0, 6), Child = new Grid { Children = { fill, slide } } }; track.SizeChanged += (_, e) => track.Clip = new RectangleGeometry(new Rect(e.NewSize), 3, 3);
             var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, track, line } }; SetColumn(mid, 1); Children.Add(mid);
             pause = Round("\uE769", "Wstrzymaj", dark, () => { j.Paused = !j.Paused; Beat(); }, out pauseSign); stop = Round("\uE711", "Anuluj", dark, () => { j.Stopped = true; j.Paused = false; Beat(); }, out _); pause.Visibility = j.CanPause ? Visibility.Visible : Visibility.Collapsed; stop.Visibility = j.CanStop ? Visibility.Visible : Visibility.Collapsed;
             var keys = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Children = { pause, stop } }; SetColumn(keys, 2); Children.Add(keys);
