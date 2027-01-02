@@ -129,7 +129,7 @@ public partial class DockWindow
         void Stack()
         {
             if (glass == null || src.IsDisposed) return; IntPtr m = src.Handle, g = glass.Handle; if (SNext(m, 2) == g) return; bool top = (GetWindowLong(m, -20) & 8) != 0;
-            if (top != ((GetWindowLong(g, -20) & 8) != 0)) SPos(g, top ? (IntPtr)(-1) : (IntPtr)(-2), 0, 0, 0, 0, 0x0213); SPos(g, m, 0, 0, 0, 0, 0x0213);
+            if (top != ((GetWindowLong(g, -20) & 8) != 0)) SPos(g, top ? (IntPtr)(-1) : (IntPtr)(-2), 0, 0, 0, 0, 0x0213); SPos(g, m, 0, 0, 0, 0, 0x0213); for (var p = SNext(m, 3); p != IntPtr.Zero; p = SNext(p, 3)) if (p == g) { SPos(m, (IntPtr)(-1), 0, 0, 0, 0, 0x0213); break; } // over the desktop window Windows leaves the pane where it was and reports success: then the menu itself goes up
         }
         void Sized(object o, SizeChangedEventArgs e) => Place(); void Shown(object o, DependencyPropertyChangedEventArgs e) { if (!panel.IsVisible) End(); }
         IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x47) { if (IsWindowVisible(h)) Place(); else End(); } else if (m == 2) End(); return IntPtr.Zero; } // moved or sized; destroyed
