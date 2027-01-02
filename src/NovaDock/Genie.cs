@@ -12,7 +12,7 @@ namespace NovaDock;
 /// keeps of every window (also of a minimised one), cut into strips that follow the curve of the genie. Idea of the curve: "MacOS Minimize Animation" for Windhawk by Abdullah Masood (MIT),
 /// which does it from inside the programs; the code is our own.
 /// </summary>
-static class Genie
+static partial class Genie
 {
     public const string Ghost = "NovaDock.Ghost"; static readonly BlockingCollection<Action> jobs = new(); static Thread thread; static readonly ConcurrentDictionary<IntPtr, long> busy = new();
     public static bool Busy(IntPtr h) => busy.TryGetValue(h, out var t) && Environment.TickCount64 - t < 900;

@@ -106,7 +106,7 @@ public partial class FilesWindow : Window
         {
             hwnd = new WindowInteropHelper(this).Handle; HwndSource.FromHwnd(hwnd).AddHook(Hook);
             SN.SetWindowLong(hwnd, SN.GWL_STYLE, SN.GetWindowLong(hwnd, SN.GWL_STYLE) & ~0x00080000); // no WS_SYSMENU: Windows would draw its own buttons through the glass
-            Glass();
+            Glass(); Grow();
         };
         StateChanged += (_, _) => root.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
 

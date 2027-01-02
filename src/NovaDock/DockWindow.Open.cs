@@ -10,15 +10,15 @@ namespace NovaDock;
 public partial class DockWindow
 {
     List<OpenApps.Win_> opens = new(); readonly List<string> order = new(); readonly Dictionary<string, Slot> temps = new(StringComparer.OrdinalIgnoreCase); static readonly Dictionary<string, string> links = new(StringComparer.OrdinalIgnoreCase);
-    readonly Slot line = new() { Item = new DockItem { Label = "Separator", Widget = "Separator" }, Temp = true }; DispatcherTimer openTimer; SN.WinEventProc openCb; IntPtr openHook, openHook2, openHook3; readonly HashSet<IntPtr> known = new();
+    readonly Slot line = new() { Item = new DockItem { Label = "Separator", Widget = "Separator" }, Temp = true }; DispatcherTimer openTimer; SN.WinEventProc openCb; IntPtr openHook, openHook2, openHook3, openHook4; readonly HashSet<IntPtr> known = new();
 
     void InitOpen()
     {
         openTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => { openTimer.Stop(); RefreshOpen(); }, Dispatcher); openTimer.Stop();
         Genie.RestoreAll(); if (IsMain) { Genie.Quiet(Motion); if (Motion) Genie.Warm(); var keep = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => { if (Motion) Genie.Quiet(true); }, Dispatcher); Closed += (_, _) => keep.Stop(); /* someone else, or the settings of Windows, may switch it on again: then both movements would be seen */ Closed += (_, _) => Genie.Quiet(false); } foreach (var w in OpenApps.All()) known.Add(w.Handle);
         openCb = (_, ev, h, obj, child, _, _) => { if (obj == 0 && child == 0 && h != IntPtr.Zero) Moves(ev, h); if (obj == 0 && child == 0 && h != IntPtr.Zero && !openTimer.IsEnabled && Win.GetWindow(h, 4) == IntPtr.Zero) openTimer.Start(); };
-        openHook = SN.SetWinEventHook(0x8001, 0x8003, IntPtr.Zero, openCb, 0, 0, 2); openHook2 = SN.SetWinEventHook(3, 3, IntPtr.Zero, openCb, 0, 0, 2); openHook3 = SN.SetWinEventHook(0x16, 0x16, IntPtr.Zero, openCb, 0, 0, 2); // destroyed, shown, hidden; in front
-        Closed += (_, _) => { SN.UnhookWinEvent(openHook); SN.UnhookWinEvent(openHook2); SN.UnhookWinEvent(openHook3); }; RefreshOpen();
+        openHook = SN.SetWinEventHook(0x8001, 0x8003, IntPtr.Zero, openCb, 0, 0, 2); openHook2 = SN.SetWinEventHook(3, 3, IntPtr.Zero, openCb, 0, 0, 2); openHook3 = SN.SetWinEventHook(0x16, 0x16, IntPtr.Zero, openCb, 0, 0, 2); openHook4 = SN.SetWinEventHook(0x8018, 0x8018, IntPtr.Zero, openCb, 0, 0, 2); // destroyed, shown, hidden; in front; no longer cloaked
+        Closed += (_, _) => { SN.UnhookWinEvent(openHook); SN.UnhookWinEvent(openHook2); SN.UnhookWinEvent(openHook3); SN.UnhookWinEvent(openHook4); }; RefreshOpen();
     }
 
     /// <summary>What a pinned icon stands for, in the words of OpenApps; null: not a program.</summary>
@@ -74,7 +74,7 @@ public partial class DockWindow
         if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (n.Key == OpenApps.Files || Genie.Fits(h, n.Path)) { if (WindowHome.Claim(h, n.Path, n.Key == OpenApps.Files) is { } icon) Genie.Open(h, icon, Me, true); else Genie.Open(h, IconOf(n), Me); }
     }
     /// <summary>Where a window goes when it is closed: to the icon it was opened from, otherwise to its icon in the dock.</summary>
-    IntPtr WayBack(IntPtr h) { if (!Motion || gameHidden || OpenApps.One(h) is not { } w) return IntPtr.Zero; return WindowHome.Pack(WindowHome.Find(h) ?? IconOf(w)); }
+    IntPtr WayBack(IntPtr h) { if (!Motion || gameHidden) return IntPtr.Zero; var w = OpenApps.One(h); if (w == null) { SN.GetWindowThreadProcessId(h, out int pid); if (!string.Equals(OpenApps.PathOf(pid), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero; w = new(h, "", OpenApps.Files, Environment.ProcessPath, null); } /* a window of Nova Files that is still cloaked */ return WindowHome.Pack(WindowHome.Find(h) ?? IconOf(w)); }
     void Bring(IntPtr h) { if (Motion && SN.IsIconic(h) && OpenApps.One(h) is { } w) Genie.Restore(h, IconOf(w), Me, Cfg.Edge); else Win.Activate(h); }
 
     bool ClickWindows(Slot s)
