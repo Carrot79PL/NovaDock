@@ -103,6 +103,7 @@ public class MenuBar : Window
         double l = 0.3;
         try
         {
+            if (Cfg.Plexus) goto known; // dark at the top
             if (Cfg.VideoWall != "" && Thumbs.Load(Cfg.VideoWall, 256) is (BitmapSource film, true)) { l = Bright(new FormatConvertedBitmap(film, PixelFormats.Bgra32, null, 0)); goto known; }
             var f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper"); if (!File.Exists(f)) f = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", "") as string;
             var i = new BitmapImage(); i.BeginInit(); i.CacheOption = BitmapCacheOption.OnLoad; i.DecodePixelWidth = 320; i.UriSource = new Uri(f); i.EndInit(); l = Bright(new FormatConvertedBitmap(i, PixelFormats.Bgra32, null, 0)); known:;

@@ -25,6 +25,10 @@ public class ShellConfig
     public bool FilesDefault { get; set; }          // dock and desktop open folders in Nova Files
 
     public string VideoWall { get; set; } = "";     // a film as the wallpaper, behind our desktop
+    public bool Plexus { get; set; }                // the animated net of points as the wallpaper, drawn by the graphics card
+    public double PlexusSpeed { get; set; } = 100;  // %
+    /// <summary>Nova Files chose a picture or a film instead: only then may it touch the switch, its own copy of the settings may be old.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool PlexusOff;
     public string Monitor { get; set; } = "";       // "" = primary
     // island
     public double IslandScale { get; set; } = 1;
@@ -59,7 +63,7 @@ public class ShellConfig
     public double ExplorerOpacity { get; set; } = 88;
 
     [System.Text.Json.Serialization.JsonIgnore] public bool OwnFiles => FilesDefault || FilesReplace; // folders clicked in the dock and on the desktop
-    public bool NeedsShell => Island || Desktop || ExplorerGlass || FilesReplace || Frames || MenuBar || HideTaskbar;
+    public bool NeedsShell => Island || Desktop || ExplorerGlass || FilesReplace || Frames || MenuBar || HideTaskbar || Plexus;
 
     static readonly JsonSerializerOptions Opt = new() { WriteIndented = true };
     public static string DefaultDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaDock");
@@ -87,7 +91,7 @@ public class ShellConfig
     }
 
     /// <summary>Nova Files is another process: it writes only what it owns, over what the others saved meanwhile.</summary>
-    public void SaveFiles(string dir) { var c = Load(dir); lock (FilesViews) c.FilesViews = new(FilesViews); c.FilesIcon = FilesIcon; c.FilesPhoto = FilesPhoto; c.FilesSlider = FilesSlider; c.FilesHidden = FilesHidden; c.FilesList = FilesList; c.FilesInfo = FilesInfo; c.VideoWall = VideoWall; c.Save(dir); }
+    public void SaveFiles(string dir) { var c = Load(dir); lock (FilesViews) c.FilesViews = new(FilesViews); c.FilesIcon = FilesIcon; c.FilesPhoto = FilesPhoto; c.FilesSlider = FilesSlider; c.FilesHidden = FilesHidden; c.FilesList = FilesList; c.FilesInfo = FilesInfo; c.VideoWall = VideoWall; if (PlexusOff) c.Plexus = Plexus = PlexusOff = false; c.Save(dir); }
     public void Save(string dir)
     {
         Directory.CreateDirectory(dir);

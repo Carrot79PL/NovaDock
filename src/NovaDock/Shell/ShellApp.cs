@@ -41,7 +41,7 @@ public class ShellApp
         if (!args.Contains("--gpu")) RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; // windows that always live: with the graphics card, WPF could end in a loop of making its device anew after a game, drawing nothing
         var me = new ShellApp(dir, args);
         app.Startup += (_, _) => me.Start();
-        app.Exit += (_, _) => { me.MenuBar?.Close(); WinToasts.Restore(); WinTaskbar.Restore(dir); me.Desktop?.Restore(); me.glass?.Dispose(); me.takeover?.Dispose(); me.frames?.Dispose(); };
+        app.Exit += (_, _) => { me.MenuBar?.Close(); WinToasts.Restore(); WinTaskbar.Restore(dir); me.Desktop?.Restore(); me.glass?.Dispose(); me.takeover?.Dispose(); me.frames?.Dispose(); me.plexus?.Dispose(); };
         app.SessionEnding += (_, _) => { IconShow.Ending(me.Cfg, () => me.Desktop?.Away != false); me.Desktop?.Restore(); WinTaskbar.Restore(dir); };
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { WinToasts.Restore(); NativeIcons.Restore(dir); WinTaskbar.Restore(dir); };
         app.Run();
@@ -78,10 +78,17 @@ public class ShellApp
 
     /// <summary>Makes what runs match the settings; called at start and after every change.</summary>
     VideoWall film; string badFilm;
+    PlexusTapeta.Keeper plexus;
+    /// <summary>The animated net: lies between the wallpaper of Windows and the icons, so it needs no desktop of ours. Gone during a full-screen program.</summary>
+    void Plexus()
+    {
+        if (Cfg.Plexus && !full) { if (plexus == null) { PlexusTapeta.Wall.StopAlone(); plexus = new(Cfg.PlexusSpeed / 100, m => Log("plexus: " + m)); MenuBar?.Ink(); } else plexus.Speed = Cfg.PlexusSpeed / 100; }
+        else if (plexus != null) { plexus.Dispose(); plexus = null; MenuBar?.Ink(); }
+    }
     /// <summary>The film behind the icons: only with our desktop, never during a full-screen program.</summary>
     void Film()
     {
-        var want = Cfg.VideoWall != "" && Cfg.VideoWall != badFilm && Desktop != null && !full && File.Exists(Cfg.VideoWall) ? Cfg.VideoWall : null; if (film?.Path_ == want) { film?.Place(DockWindow.FindScreen(Cfg.Monitor).Bounds); Desktop?.Under(film?.Handle ?? IntPtr.Zero); return; }
+        Plexus(); var want = !Cfg.Plexus && Cfg.VideoWall != "" && Cfg.VideoWall != badFilm && Desktop != null && !full && File.Exists(Cfg.VideoWall) ? Cfg.VideoWall : null; if (film?.Path_ == want) { film?.Place(DockWindow.FindScreen(Cfg.Monitor).Bounds); Desktop?.Under(film?.Handle ?? IntPtr.Zero); return; }
         var old = film; film = null; Desktop?.Under(IntPtr.Zero); old?.Dispose(); if (old?.Path_ != want) MenuBar?.Ink(); if (want == null) return;
         try { film = new VideoWall(want, DockWindow.FindScreen(Cfg.Monitor).Bounds); film.Failed += m => { Log("film wallpaper: " + m); badFilm = want; Film(); MessageBox.Show("Windows nie potrafi odtworzyć tego filmu jako tapety:\n" + want + "\n\nDziałają zwykle pliki MP4 (H.264, HEVC), MOV i WMV.", "NovaDock", MessageBoxButton.OK, MessageBoxImage.Information); }; Desktop.Under(film.Handle); } catch (Exception e) { Log("film wallpaper: " + e); badFilm = want; film?.Dispose(); film = null; }
     }

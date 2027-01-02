@@ -612,7 +612,7 @@ public class DesktopWindow : Window
                 cm.Items.Add(new Separator());
                 var dirs = Sel.Where(x => x.IsFolder).ToList();
                 if (dirs.Count > 0 && Cfg.FilesMacFolders) { cm.Items.Add(new SwatchRow(FolderColor.Get(dirs[0].Path), Brushes.White, k => { foreach (var x in dirs) { if (FolderColor.Set(x.Path, k) is { } err) MessageBox.Show(err, "NovaDock", MessageBoxButton.OK, MessageBoxImage.Information); Recolour(x); } })); cm.Items.Add(new Separator()); }
-                if (!many && (Wallpaper.Fits(i.Path) || Wallpaper.Film(i.Path))) { A(cm, "Ustaw jako tło pulpitu", () => { Cfg.VideoWall = Wallpaper.Film(i.Path) ? i.Path : ""; app.SaveConfig(); if (Cfg.VideoWall == "" && Wallpaper.Picture(i.Path) is { } bad) MessageBox.Show(bad, "NovaDock", MessageBoxButton.OK, MessageBoxImage.Information); }); cm.Items.Add(new Separator()); }
+                if (!many && (Wallpaper.Fits(i.Path) || Wallpaper.Film(i.Path))) { A(cm, "Ustaw jako tło pulpitu", () => { Cfg.Plexus = false; Cfg.VideoWall = Wallpaper.Film(i.Path) ? i.Path : ""; app.SaveConfig(); if (Cfg.VideoWall == "" && Wallpaper.Picture(i.Path) is { } bad) MessageBox.Show(bad, "NovaDock", MessageBoxButton.OK, MessageBoxImage.Information); }); cm.Items.Add(new Separator()); }
                 if (!many) A(cm, "Właściwości", () => NativeMenu.Properties(i.Path, hwnd));
             }
             A(cm, "Więcej opcji Windows…", () => Dispatcher.BeginInvoke(() =>
@@ -632,7 +632,8 @@ public class DesktopWindow : Window
             foreach (var (t, v) in new[] { ("Małe", 48), ("Średnie", 64), ("Duże", 84), ("Bardzo duże", 112) }) A(size, t, () => { Cfg.DeskIcon = v; app.SaveConfig(); }, true, Cfg.DeskIcon == v);
             A(cm, "Uporządkuj według rodzaju", Tidy, !Cfg.DeskStacks); A(cm, "Odśwież", () => Scan(false));
             cm.Items.Add(new Separator());
-            if (Cfg.VideoWall != "") A(cm, "Wyłącz tło wideo", () => { Cfg.VideoWall = ""; app.SaveConfig(); }); A(cm, "Zmień tapetę…", () => Open("ms-settings:personalization-background")); A(cm, "Ustawienia ekranu…", () => Open("ms-settings:display"));
+            A(cm, "Animowana sieć w tle", () => { Cfg.Plexus = !Cfg.Plexus; app.SaveConfig(); }, true, Cfg.Plexus);
+            if (Cfg.VideoWall != "" && !Cfg.Plexus) A(cm, "Wyłącz tło wideo", () => { Cfg.VideoWall = ""; app.SaveConfig(); }); A(cm, "Zmień tapetę…", () => Open("ms-settings:personalization-background")); A(cm, "Ustawienia ekranu…", () => Open("ms-settings:display"));
             cm.Items.Add(new Separator());
             A(cm, "Ustawienia pulpitu i wyspy…", app.OpenSettings);
         }

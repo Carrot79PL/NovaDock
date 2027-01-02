@@ -51,6 +51,11 @@ public partial class SettingsWindow
         Sl(p, "Wielkość ikon", 40, 128, () => Sh.DeskIcon, v => Sh.DeskIcon = v, " px", 4);
         Foot("Pokazuje te same pliki co pulpit Windows. Układ ikon zapamiętuje osobno, więc po wyłączeniu wraca dokładnie poprzedni pulpit.");
 
+        Header(p, "Tapeta");
+        Sw(p, "Animowana tapeta: sieć świecących punktów", () => Sh.Plexus, v => Sh.Plexus = v);
+        Sl(p, "Prędkość ruchu", 25, 300, () => Sh.PlexusSpeed, v => Sh.PlexusSpeed = v, "%", 25);
+        Foot("Rysuje ją karta graficzna, na każdym monitorze, pod ikonami NovaDock albo Windows. Zatrzymuje się, gdy zasłoni ją zmaksymalizowane okno, a na czas gry znika. Zwykła tapeta Windows zostaje pod spodem i wraca po wyłączeniu.");
+
         Header(p, "Animacje ikon");
         System.Windows.Threading.DispatcherTimer show = new() { Interval = TimeSpan.FromMilliseconds(900) }; show.Tick += (_, _) => { show.Stop(); IconShow.Tell(IconShow.Preview); };
         void Pick(string t, IconMove[] from, Func<string> g, Action<string> s) => Combo(p, t, IconMove.Choice(from), g, v => { s(v); ShellHost.Changed(); show.Stop(); show.Start(); });
