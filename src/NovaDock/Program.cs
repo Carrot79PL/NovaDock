@@ -13,6 +13,7 @@ static class Program
         if (args.Contains("--shell-sheet")) return ShellTest.Run(args); // test: every state off screen into PNG files
         if (args.Length == 4 && args[0] == "--test-window") return ShellTest.Window(args);
         if (args.Length == 2 && args[0] == "--system-font") return SystemFont.Run(args[1] == "on");
+        if (args.Length == 3 && args[0] == "--net-watch") return NetWatch.Run(args); // started by the activity monitor with the user's consent
         if (args.Contains("--files")) return FilesApp.Run(args);   // Nova Files window
         if (args.Contains("--shell-restore"))              // uninstaller: native desktop icons and solid Explorer windows back
         {

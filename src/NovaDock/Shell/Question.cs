@@ -41,7 +41,7 @@ class Question : Window
     Question(IntPtr by, string h, string body, string art, Key[] k, int enter, int cancel, TextBox line)
     {
         head = h; Answer = cancel; owner = by; bool dark = SN.SystemDark();
-        Title = h; Width = 430; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Background = Brushes.Transparent; FontFamily = AppleFont.Ui; FontSize = 13; UseLayoutRounding = true; Topmost = true; ShowInTaskbar = false; ShowActivated = !ShellTest.On; Foreground = B(dark ? 0xFFF5F5F7 : 0xFF1D1D1F);
+        Title = h; Width = k.Length > 3 ? 560 : 430; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Background = Brushes.Transparent; FontFamily = AppleFont.Ui; FontSize = 13; UseLayoutRounding = true; Topmost = true; ShowInTaskbar = false; ShowActivated = !ShellTest.On; Foreground = B(dark ? 0xFFF5F5F7 : 0xFF1D1D1F);
         WindowStartupLocation = by != IntPtr.Zero ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen; if (by != IntPtr.Zero) new WindowInteropHelper(this).Owner = by;
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 30, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(0), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });
         SourceInitialized += (_, _) =>

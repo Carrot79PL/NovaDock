@@ -358,6 +358,10 @@ public partial class SettingsWindow : Window
         {
             Check(p, "Płynne przejście przez czerń przy wejściu na pełny ekran i wyjściu", () => Cfg.GameFade, v => Cfg.GameFade = v);
             Header(p, "Skróty klawiszowe");
+            Check(p, "Ctrl+Shift+Esc otwiera Monitor aktywności", () => Cfg.KeyMonitor, v => Cfg.KeyMonitor = v);
+            Check(p, "Alt+Tab pokazuje ikony okien na szkle, jak na Macu", () => Cfg.KeySwitch, v => Cfg.KeySwitch = v);
+            Check(p, "Alt+F4 chowa okno do jego ikony, a na pulpicie pyta o wyłączenie komputera", () => Cfg.KeyClose, v => Cfg.KeyClose = v);
+            Foot("Gdy gra działa na pełnym ekranie albo na wierzchu jest program uruchomiony jako administrator, te skróty obsługuje sam Windows.");
             Combo(p, "Klawisze", new[] { ("CtrlAlt", "Ctrl + Alt + 1…9"), ("CtrlShift", "Ctrl + Shift + 1…9"), ("AltShift", "Alt + Shift + 1…9"), ("WinAlt", "Win + Alt + 1…9"), ("Off", "Wyłączone") },
                 () => Cfg.HotkeyMods, v => { Cfg.HotkeyMods = v; host.ApplyAll(); Dispatcher.BeginInvoke(() => BuildUi(0)); });
             var m = DockWindow.ModText(Cfg.HotkeyMods);

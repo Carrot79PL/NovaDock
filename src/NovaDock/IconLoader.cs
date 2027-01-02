@@ -106,9 +106,16 @@ static class IconLoader
         try
         {
             if (f.GetImage(new SIZE { cx = size, cy = size }, flags, out var hbm) != 0 || hbm == IntPtr.Zero) return null;
-            try { return FromHBitmap(hbm); } finally { DeleteObject(hbm); }
+            try { var b = FromHBitmap(hbm); if (size < 128 || !Framed(b)) return b; } finally { DeleteObject(hbm); }
+            if (f.GetImage(new SIZE { cx = 48, cy = 48 }, flags, out hbm) != 0 || hbm == IntPtr.Zero) return null; try { return FromHBitmap(hbm); } finally { DeleteObject(hbm); }
         }
         finally { Marshal.ReleaseComObject(f); }
+    }
+    /// <summary>A program with only a small icon: Windows puts it in the middle of a large empty frame. Then the small one itself is better.</summary>
+    static bool Framed(BitmapSource b)
+    {
+        int w = b.PixelWidth, h = b.PixelHeight; if (w < 128 || h < 128 || b.Format.BitsPerPixel != 32) return false; var p = new byte[w * h * 4]; b.CopyPixels(p, w * 4, 0); int edge = 0, between = 0, n = 0; bool On(int x, int y) => p[(y * w + x) * 4 + 3] > 40;
+        for (int x = w / 8; x < w * 7 / 8; x += 4) { for (int y = 0; y < 5; y++) if (On(x, y)) { edge++; break; } n++; for (int y = h / 12; y < h / 4; y += 3) if (On(x, y) || On(x, h - 1 - y)) between++; } return edge > n * 0.9 && between == 0;
     }
 
     static BitmapSource FromHBitmap(IntPtr hbm)

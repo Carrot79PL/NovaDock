@@ -131,7 +131,7 @@ public partial class DockWindow
     DateTime overAt = DateTime.MaxValue;
     void UpdateHide()
     {
-        CheckGameMode(); if (IsMain) { WinKey.On = StartDock != null; Fade(); }
+        CheckGameMode(); if (IsMain) { WinKey.On = StartDock != null; Fade(); KeysOn(); }
         bool want = false;
         if (Cfg.AutoHide is "Always" or "Smart")
         {
@@ -213,7 +213,7 @@ public partial class DockWindow
             Dispatcher.BeginInvoke(() => { UpdateAppBar(); PositionWindow(); });
         if (IsMain && WindowHome.Asked(msg)) { handled = true; return WayBack(wParam); }
         if (msg == (int)IconShow.Message) { int what = (int)wParam, seed = (int)lParam; Dispatcher.BeginInvoke(() => view.Shown(what, seed)); }
-        if (msg == 0x0312 && (int)wParam == WinKey.Id) { handled = true; Dispatcher.BeginInvoke(StartKey); return IntPtr.Zero; } if (msg == 0x0312) { OnHotkey(wParam.ToInt32() - 0xB000); handled = true; } // WM_HOTKEY
+        if (msg == 0x0312 && (int)wParam is >= WinKey.Id and <= WinKey.IdClose) { handled = true; int id = (int)wParam; Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () => Pressed(id)); return IntPtr.Zero; } if (msg == 0x0312) { OnHotkey(wParam.ToInt32() - 0xB000); handled = true; } // WM_HOTKEY
         return IntPtr.Zero;
     }
 }

@@ -24,7 +24,7 @@ public partial class DockWindow
     /// <summary>What a pinned icon stands for, in the words of OpenApps; null: not a program.</summary>
     static string KeyOf(DockItem it)
     {
-        if (!string.IsNullOrEmpty(it.Widget)) return null; var p = IconLoader.Expand(it.Path); if (p.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)) return "app:" + p[17..];
+        if (!string.IsNullOrEmpty(it.Widget)) return null; if (it.Args?.Contains(FilesApp.Monitor) == true) return OpenApps.Monitor; var p = IconLoader.Expand(it.Path); if (p.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase)) return "app:" + p[17..];
         if (p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) { if (!links.TryGetValue(p, out var t)) { try { dynamic ws = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); t = (string)ws.CreateShortcut(p).TargetPath; } catch { t = ""; } links[p] = t; } p = t; }
         return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p : null;
     }
@@ -43,7 +43,7 @@ public partial class DockWindow
         if (!IsLoaded && order.Count > 0) return; opens = OpenApps.All(); var keys = view.Slots.Where(s => !s.Temp).Select(s => KeyOf(s.Item)).Where(k => k != null).ToList();
         var mine = Cfg.ShowOpen && IsMain ? opens.Where(w => !keys.Any(k => Same(k, w))).GroupBy(w => w.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase) : new();
         bool ch = false; foreach (var k in order.Where(k => !mine.ContainsKey(k)).ToList()) { order.Remove(k); temps.Remove(k); ch = true; }
-        foreach (var (k, w) in mine) { if (temps.ContainsKey(k)) continue; var it = new DockItem { Label = k == OpenApps.Files ? "Nova Files" : k.StartsWith("app:") && Path.GetFileName(w.Path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? w.Title : OpenApps.NameOf(w.Path), Path = k == OpenApps.Files ? "explorer.exe" : k.StartsWith("app:") ? @"shell:AppsFolder\" + k[4..] : w.Path }; ImageSource img = null; try { img = IconLoader.Load(it); } catch { } temps[k] = new Slot { Item = it, Temp = true, State = k, Image = img }; order.Add(k); ch = true; }
+        foreach (var (k, w) in mine) { if (temps.ContainsKey(k)) continue; var it = new DockItem { Label = k == OpenApps.Files ? "Nova Files" : k == OpenApps.Monitor ? MonitorWindow.Name_ : k.StartsWith("app:") && Path.GetFileName(w.Path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? w.Title : OpenApps.NameOf(w.Path), Args = k == OpenApps.Monitor ? "--files " + FilesApp.Monitor : "", Path = k == OpenApps.Files ? "explorer.exe" : k.StartsWith("app:") ? @"shell:AppsFolder\" + k[4..] : w.Path }; ImageSource img = null; try { img = k == OpenApps.Monitor ? Art.Get("activity", 256, () => { if (temps.TryGetValue(k, out var m)) { m.Image = Art.Get("activity", 256, null); view.InvalidateVisual(); } }) : IconLoader.Load(it); } catch { } temps[k] = new Slot { Item = it, Temp = true, State = k, Image = img }; order.Add(k); ch = true; }
         var on = new HashSet<Slot>(view.Slots.Where(s => !s.Temp && KeyOf(s.Item) is { } k && (Explorer(k) || k.StartsWith("app:")) && opens.Any(w => Same(k, w)))); if (!on.SetEquals(lit)) { lit = on; view.InvalidateVisual(); }
         if (ch) { PlaceTemps(); if (Len_() != lastPositionedCount) { lastPositionedCount = Len_(); PositionWindow(); } view.Kick(); view.InvalidateVisual(); }
     }
@@ -77,7 +77,7 @@ public partial class DockWindow
     {
         if (ev == 0x8001) { known.Remove(h); if (IsMain) { Genie.Forget(h); WindowHome.Gone(h); } return; } if (!IsMain || ev is not (0x16 or 0x8002) || !Motion || gameHidden || Genie.Busy(h)) return;
         if (ev == 0x16) { if (OpenApps.One(h) is { } m && !m.Key.Equals("")) Genie.Minimise(h, IconOf(m), Me, Cfg.Edge); return; }
-        if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (n.Key == OpenApps.Files || Genie.Fits(h, n.Path)) { if (WindowHome.Claim(h, n.Path, n.Key == OpenApps.Files) is { } icon) Genie.Open(h, icon, Me, true); else Genie.Open(h, IconOf(n, true), Me); }
+        if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (OpenApps.Ours(n.Key) || Genie.Fits(h, n.Path)) { if (WindowHome.Claim(h, n.Path, OpenApps.Ours(n.Key)) is { } icon) Genie.Open(h, icon, Me, true); else Genie.Open(h, IconOf(n, true), Me); }
     }
     /// <summary>Where a window goes when it is closed: to the icon it was opened from, otherwise to its icon in the dock.</summary>
     IntPtr WayBack(IntPtr h) { if (!Motion || gameHidden) return IntPtr.Zero; var w = OpenApps.One(h); if (w == null) { SN.GetWindowThreadProcessId(h, out int pid); if (!string.Equals(OpenApps.PathOf(pid), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero; w = new(h, "", OpenApps.Files, Environment.ProcessPath, null); } /* a window of Nova Files that is still cloaked */ return WindowHome.Pack(WindowHome.Find(h) ?? IconOf(w, true)); }
@@ -99,7 +99,7 @@ public partial class DockWindow
     /// <summary>Always the last entry: closes the program, also when it is minimised.</summary>
     static void AddClose(ContextMenu cm, List<OpenApps.Win_> w)
     {
-        if (w.Count == 0) return; cm.Items.Add(new Separator()); cm.Items.Add(MI(w.Count == 1 ? "Zamknij" : $"Zamknij wszystkie okna ({w.Count})", () => { foreach (var x in w) { void Ask() => Win.PostMessage(x.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); if (w.Count == 1 && Motion && x.Key != OpenApps.Files && Genie.Fits(x.Handle, x.Path)) Genie.Close(x.Handle, Ask); else Ask(); } }));
+        if (w.Count == 0) return; cm.Items.Add(new Separator()); cm.Items.Add(MI(w.Count == 1 ? "Zamknij" : $"Zamknij wszystkie okna ({w.Count})", () => { foreach (var x in w) { void Ask() => Win.PostMessage(x.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); if (w.Count == 1 && Motion && !OpenApps.Ours(x.Key) && Genie.Fits(x.Handle, x.Path)) Genie.Close(x.Handle, Ask); else Ask(); } }));
     }
     /// <summary>For tests: writes the menus of running programs and of the dock itself to menu.log; "--debug-menu NAME" also presses the last entry of that program.</summary>
     void MenuLog(string press)

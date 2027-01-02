@@ -10,7 +10,8 @@ static class OpenApps
 {
     /// <summary>Id: the identity a window itself claims (web apps have one of their own). Key: "files:" for Nova Files, "app:ID" for programs from the store, otherwise the path of the program.</summary>
     public record Win_(IntPtr Handle, string Title, string Key, string Path, string Id);
-    public const string Files = "files:";
+    public const string Files = "files:", Monitor = "monitor:"; /// <summary>A window of our own, which moves by itself.</summary>
+    public static bool Ours(string key) => key is Files or Monitor;
 
     public static List<Win_> All()
     {
@@ -23,7 +24,7 @@ static class OpenApps
             if (!SN.IsWindowVisible(h)) return true; int ex = SN.GetWindowLong(h, SN.GWL_EXSTYLE); bool app = (ex & 0x40000) != 0; if ((ex & SN.WS_EX_TOOLWINDOW) != 0 || !app && (Win.GetWindow(h, 4) != IntPtr.Zero || (ex & SN.WS_EX_NOACTIVATE) != 0)) return true;
             if (Win.DwmGetWindowAttribute(h, 14, out int c, 4) == 0 && c != 0) return true; var t = Text(h); if (t.Length == 0) return true; if (Win.ClassOf(h) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return true;
             SN.GetWindowThreadProcessId(h, out int pid); if (pid == me) return true; if (!paths.TryGetValue(pid, out var p)) paths[pid] = p = (PathOf(pid), AppId(pid)); if (p.path == "") return true;
-            var key = p.path; var wid = WindowId(h) ?? p.id; if (string.Equals(p.path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) || System.IO.Path.GetFileName(p.path).Equals("NovaDock.exe", StringComparison.OrdinalIgnoreCase)) { if (!t.EndsWith("Nova Files")) return true; key = Files; }
+            var key = p.path; var wid = WindowId(h) ?? p.id; if (string.Equals(p.path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) || System.IO.Path.GetFileName(p.path).Equals("NovaDock.exe", StringComparison.OrdinalIgnoreCase)) { key = t == MonitorWindow.Name_ ? Monitor : Files; if (key == Files && !t.EndsWith("Nova Files")) return true; }
             else if (System.IO.Path.GetFileName(p.path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) { if (wid == null) return true; key = "app:" + wid; } else if (p.id != null) key = "app:" + p.id;
             r.Add(new(h, t, key, p.path, wid == null ? null : "app:" + wid)); return true;
     }

@@ -12,7 +12,7 @@ namespace NovaDock;
 public partial class FilesWindow
 {
     internal void TestOpen(string n) { if (all.FirstOrDefault(e => e.Name == n) is { } x) OpenEntry(x); } internal void TestBack() => Step(tab.Back, tab.Fwd); internal Rect TestIcon(string n) => all.FirstOrDefault(e => e.Name == n) is { } x ? IconAt(x) : default;
-    Rect grow; Image old; string left; bool gone; bool Moving => Cfg.Motion && IsVisible;
+    Rect grow; Image old; string left; bool Moving => Cfg.Motion && IsVisible;
 
     /// <summary>The icon of an entry, in the measures of the window.</summary>
     Rect IconAt(FileEntry x)
@@ -67,18 +67,4 @@ public partial class FilesWindow
         var o = open ? new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) : new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(110)) { BeginTime = TimeSpan.FromMilliseconds(170) }; if (end != null) o.Completed += (_, _) => end(); e.BeginAnimation(OpacityProperty, o);
     }
 
-    /// <summary>This window is being closed: first it goes back into its icon. True: it closes itself when it is there.</summary>
-    bool Shrink()
-    {
-        if (gone || ShellTest.On && !TestMove || !Moving || hwnd == IntPtr.Zero || SN.IsIconic(hwnd) || Cloaked || Left < -10000 || Application.Current?.Dispatcher.HasShutdownStarted == true) return false;
-        gone = true; closing = true; Genie.CloseOwn(hwnd, under?.Handle ?? IntPtr.Zero, WindowHome.Find(hwnd), () => Dispatcher.BeginInvoke(Close)); return true;
-    }
-    internal static bool TestMove;
-    /// <summary>A new window stays out of sight until its content is drawn, then it grows out of the icon that was clicked, or out of its tile in the dock.</summary>
-    void Grow()
-    {
-        if (ShellTest.On && !TestMove || !Cfg.Motion || WindowStartupLocation == WindowStartupLocation.Manual && Left < -10000) return; Genie.Cloak(hwnd, true); bool begun = false;
-        void Go() { if (begun) return; begun = true; Genie.OpenOwn(hwnd, WindowHome.Claim(hwnd, "", true)); }
-        ContentRendered += (_, _) => Go(); var late = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) }; late.Tick += (_, _) => { late.Stop(); Go(); }; late.Start();
-    }
 }

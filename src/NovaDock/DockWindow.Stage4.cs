@@ -167,7 +167,7 @@ public partial class DockWindow
             case "Start": StartMenu(s); return true;
             case "Clock": Shell("ms-clock:"); return true;
             case "Battery": ShowPopup(BatteryPanel(), s, null); return true;
-            case "Cpu" or "Ram": Shell("taskmgr.exe"); return true;
+            case "Cpu" or "Ram": OpenMonitor(); return true;
             case "Calendar":
                 var cal = new System.Windows.Controls.Calendar { DisplayDate = DateTime.Today, SelectedDate = DateTime.Today, IsTodayHighlighted = true };
                 ShowPopup(new Viewbox { Width = 330, Child = cal, Margin = new Thickness(8) }, s, Brushes.White);
