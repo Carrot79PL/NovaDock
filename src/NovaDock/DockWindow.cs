@@ -105,7 +105,7 @@ public partial class DockWindow : Window
         int gd = Array.IndexOf(args, "--glass-dump"); // test: --glass-dump DIR SECONDS
         if (gd >= 0) { int n = 0; var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(double.Parse(args[gd + 2], System.Globalization.CultureInfo.InvariantCulture)) }; t.Tick += (_, _) => { if (lens == null) { Log("glass: no lens"); return; } if (n == 0 && args.Contains("--glass-all")) lens.DumpAll = Path.Combine(args[gd + 1], "all.png"); lens.Dump(Path.Combine(args[gd + 1], $"seen{n}.png"), Path.Combine(args[gd + 1], $"made{n}.png")); if (++n == 3) t.Stop(); }; t.Start(); }
         if (args.Contains("--settings")) OpenSettings();
-        if (IsMain && !ShellTest.On) WinKey.Listen(new WindowInteropHelper(this).Handle);
+        if (IsMain && !ShellTest.On) { WinKey.Listen(new WindowInteropHelper(this).Handle); WindowHome.Listen(new WindowInteropHelper(this).Handle); }
         if (HasStart) { var ready = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) }; ready.Tick += (_, _) => { ready.Stop(); StartApps.Refresh(); }; ready.Start(); } // the programs are known before the Start menu is opened for the first time
         if (args.Contains("--debug-menu")) { int mi = Array.IndexOf(args, "--debug-menu"); var mt = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) }; mt.Tick += (_, _) => { mt.Stop(); MenuLog(mi + 1 < args.Length ? args[mi + 1] : null); }; mt.Start(); }
         int al = Array.IndexOf(args, "--add-link"); // test hook / scripting: NovaDock --add-link https://...
@@ -281,7 +281,7 @@ public partial class DockWindow : Window
     public void Launch(Slot s, bool forceAdmin = false)
     {
         if (!string.IsNullOrEmpty(s.Item.Widget)) { WidgetClick(s); return; }
-        if (Cfg.BounceOnLaunch) { s.Bounce = 0; view.Kick(); }
+        WindowHome.Forget(); if (Cfg.BounceOnLaunch) { s.Bounce = 0; view.Kick(); }
         var it = s.Item;
         var psi = new ProcessStartInfo { UseShellExecute = true };
         var path = IconLoader.Expand(it.Path);

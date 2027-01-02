@@ -76,6 +76,7 @@ static class StartApps
 
     public static void Run(StartApp a, bool admin = false)
     {
+        WindowHome.Forget();
         try { Process.Start(admin ? new ProcessStartInfo(@"shell:AppsFolder\" + a.Id) { UseShellExecute = true, Verb = "runas" } : new ProcessStartInfo("explorer.exe", "\"shell:AppsFolder\\" + a.Id + "\"") { UseShellExecute = true }); }
         catch (Win32Exception x) when (x.NativeErrorCode == 1223) { } // the question about rights was answered with no
         catch (Exception x) { MessageBox.Show(x.Message, "NovaDock"); }

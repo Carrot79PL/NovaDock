@@ -69,10 +69,12 @@ public partial class DockWindow
     }
     void Moves(uint ev, IntPtr h)
     {
-        if (ev == 0x8001) { known.Remove(h); if (IsMain) Genie.Forget(h); return; } if (!IsMain || ev is not (0x16 or 0x8002) || !Motion || gameHidden || Genie.Busy(h)) return;
+        if (ev == 0x8001) { known.Remove(h); if (IsMain) { Genie.Forget(h); WindowHome.Gone(h); } return; } if (!IsMain || ev is not (0x16 or 0x8002) || !Motion || gameHidden || Genie.Busy(h)) return;
         if (ev == 0x16) { if (OpenApps.One(h) is { } m && !m.Key.Equals("")) Genie.Minimise(h, IconOf(m), Me, Cfg.Edge); return; }
-        if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (n.Key == OpenApps.Files || Genie.Fits(h, n.Path)) Genie.Open(h, IconOf(n), Me);
+        if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (n.Key == OpenApps.Files || Genie.Fits(h, n.Path)) { if (WindowHome.Claim(h, n.Path, n.Key == OpenApps.Files) is { } icon) Genie.Open(h, icon, Me, true); else Genie.Open(h, IconOf(n), Me); }
     }
+    /// <summary>Where a window goes when it is closed: to the icon it was opened from, otherwise to its icon in the dock.</summary>
+    IntPtr WayBack(IntPtr h) { if (!Motion || gameHidden || OpenApps.One(h) is not { } w) return IntPtr.Zero; return WindowHome.Pack(WindowHome.Find(h) ?? IconOf(w)); }
     void Bring(IntPtr h) { if (Motion && SN.IsIconic(h) && OpenApps.One(h) is { } w) Genie.Restore(h, IconOf(w), Me, Cfg.Edge); else Win.Activate(h); }
 
     bool ClickWindows(Slot s)
@@ -91,7 +93,7 @@ public partial class DockWindow
     /// <summary>Always the last entry: closes the program, also when it is minimised.</summary>
     static void AddClose(ContextMenu cm, List<OpenApps.Win_> w)
     {
-        if (w.Count == 0) return; cm.Items.Add(new Separator()); cm.Items.Add(MI(w.Count == 1 ? "Zamknij" : $"Zamknij wszystkie okna ({w.Count})", () => { foreach (var x in w) Win.PostMessage(x.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); }));
+        if (w.Count == 0) return; cm.Items.Add(new Separator()); cm.Items.Add(MI(w.Count == 1 ? "Zamknij" : $"Zamknij wszystkie okna ({w.Count})", () => { foreach (var x in w) { void Ask() => Win.PostMessage(x.Handle, 0x10, IntPtr.Zero, IntPtr.Zero); if (w.Count == 1 && Motion && x.Key != OpenApps.Files && Genie.Fits(x.Handle, x.Path)) Genie.Close(x.Handle, Ask); else Ask(); } }));
     }
     /// <summary>For tests: writes the menus of running programs and of the dock itself to menu.log; "--debug-menu NAME" also presses the last entry of that program.</summary>
     void MenuLog(string press)

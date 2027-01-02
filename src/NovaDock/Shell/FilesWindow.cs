@@ -159,7 +159,7 @@ public partial class FilesWindow : Window
         PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) Step(tab.Back, tab.Fwd); else if (e.ChangedButton == MouseButton.XButton2) Step(tab.Fwd, tab.Back); };
         later.Tick += (_, _) => Flush(); refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; refresh.Tick += (_, _) => { refresh.Stop(); _ = Load(false); };
         SizeChanged += (_, _) => Info();
-        IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(() => Under()); Closing += (_, e) => { if (!e.Cancel) { closing = true; under?.Hide(); } };
+        IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(() => Under()); Closing += (_, e) => { if (!e.Cancel && Shrink()) { e.Cancel = true; return; } if (!e.Cancel) { closing = true; under?.Hide(); } };
         Closed += (_, _) => { Flush(); under?.Dispose(); look?.Stop(); if (cloakHook != IntPtr.Zero) SN.UnhookWinEvent(cloakHook); watch?.Dispose(); finding?.Cancel(); pulse.Stop(); Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Pref; }; Microsoft.Win32.SystemEvents.UserPreferenceChanged += Pref;
         InitHome(); Colors_(); Look(); Side();
         if (path.StartsWith("select:")) { focusOn = path[7..]; path = Path.GetDirectoryName(focusOn) ?? "pc:"; }
@@ -306,8 +306,8 @@ public partial class FilesWindow : Window
     void NewTab(string p) { tab = new FilesTab { Path = p }; tabs.Add(tab); Enter(0); }
     void CloseTab(FilesTab t) { int i = tabs.IndexOf(t); tabs.Remove(t); if (tabs.Count == 0) { Close(); return; } if (t == tab) { tab = tabs[Math.Min(i, tabs.Count - 1)]; Enter(0); } else Tabs(); }
     void Go(string p) { if (string.Equals(p, Cur, StringComparison.OrdinalIgnoreCase)) { _ = Load(false); return; } tab.Back.Push(Cur); tab.Fwd.Clear(); tab.Path = p; Enter(1); }
-    void Step(Stack<string> from, Stack<string> to) { if (from.Count == 0) return; to.Push(Cur); tab.Path = from.Pop(); Enter(to == tab.Fwd ? -1 : 1); }
-    void Up() { if (Cur.EndsWith(':')) return; var was = Cur; Go(Path.GetDirectoryName(Cur.TrimEnd('\\')) ?? "pc:"); focusOn = was; }
+    void Step(Stack<string> from, Stack<string> to) { if (from.Count == 0) return; Leave(from.Peek()); to.Push(Cur); tab.Path = from.Pop(); Enter(to == tab.Fwd ? -1 : 1); }
+    void Up() { if (Cur.EndsWith(':')) return; var was = Cur; Leave(Path.GetDirectoryName(Cur.TrimEnd('\\')) ?? "pc:"); Go(Path.GetDirectoryName(Cur.TrimEnd('\\')) ?? "pc:"); focusOn = was; }
     string focusOn;
 
     void Enter(int dir)
@@ -330,9 +330,10 @@ public partial class FilesWindow : Window
         bool ph = Photos(where, got); all = got; if (ph != photos || fresh) { photos = ph; if (fresh) own = view; Look(); } if (fresh) { entries.Clear(); } Filter(); empty.Text = err ?? (all.Count == 0 ? where == "bin:" ? "Kosz jest pusty" : "Folder jest pusty" : "");
         if (fresh)
         {
-            Panel_()?.Top(); var t = new TranslateTransform(dir * 26, dir == 0 ? 12 : 0); list.RenderTransform = t; var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; var d = TimeSpan.FromMilliseconds(260);
+            Panel_()?.Top(); if (Zoom()) goto shown; var t = new TranslateTransform(dir * 26, dir == 0 ? 12 : 0); list.RenderTransform = t; var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; var d = TimeSpan.FromMilliseconds(260);
             t.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, d) { EasingFunction = ease }); t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, d) { EasingFunction = ease }); list.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d));
         }
+        shown:
         if (focusOn != null) { var f = entries.FirstOrDefault(e => string.Equals(e.Path, focusOn, StringComparison.OrdinalIgnoreCase)); if (f != null) { list.SelectedItem = f; list.ScrollIntoView(f); if (renameNext) { renameNext = false; _ = Dispatcher.BeginInvoke(() => Rename(f), DispatcherPriority.Background); } } focusOn = null; }
         if (fresh) list.Focus();
     }
@@ -445,11 +446,11 @@ public partial class FilesWindow : Window
     void Over(object s, DragEventArgs e) => Allow(e, Target(e));
     void Dropped(object s, DragEventArgs e) => Take(e, Target(e));
 
-    void OpenEntry(FileEntry x) { if (x.From != null) { Peek(true); return; } if (x.IsDir) Go(x.Path); else OpenPath(x.Path); }
-    void OpenPath(string p)
+    void OpenEntry(FileEntry x) { if (x.From != null) { Peek(true); return; } var at = IconAt(x); if (x.IsDir) { grow = at; Go(x.Path); } else OpenPath(x.Path, at); }
+    void OpenPath(string p, Rect at = default)
     {
-        if (p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) try { dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); string t = sh.CreateShortcut(p).TargetPath; if (Directory.Exists(t)) { Go(t); return; } } catch { }
-        FileOps.Open(p, false);
+        if (p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) try { dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); string t = sh.CreateShortcut(p).TargetPath; if (Directory.Exists(t)) { grow = at; Go(t); return; } } catch { }
+        Left_(p, at); FileOps.Open(p, false);
     }
 
     // ---------- keyboard, menu ----------

@@ -34,22 +34,25 @@ static class Genie
     }
 
     /// <summary>A new window grows out of its icon. It is kept transparent for that moment; whatever happens, it is given back.</summary>
-    public static void Open(IntPtr h, Rectangle from, IntPtr under)
+    public static void Open(IntPtr h, Rectangle from, IntPtr under, bool exact = false)
     {
         if (!Hide(h)) return; busy[h] = Environment.TickCount64;
         Do(() =>
         {
             try
             {
-                var f = Now(h); if (f.Width < 60) return; var a = from.IsEmpty ? Rectangle.Inflate(f, -f.Width / 10, -f.Height / 10) : new Rectangle(from.X + from.Width / 2 - f.Width / 12, from.Y - f.Height / 24, f.Width / 6, f.Height / 6);
-                using var s = new Stage(f, a, under); s.Cut(h, 1, true); var w = Stopwatch.StartNew(); const double ms = 300;
+                var f = Now(h); if (f.Width < 60) return; var a = exact ? Small(from, f) : from.IsEmpty ? Rectangle.Inflate(f, -f.Width / 10, -f.Height / 10) : new Rectangle(from.X + from.Width / 2 - f.Width / 12, from.Y - f.Height / 24, f.Width / 6, f.Height / 6);
+                using var s = new Stage(f, a, under); s.Cut(h, 1, true); var w = Stopwatch.StartNew(); double ms = exact ? 340 : 300;
                 while (true) { double t = Math.Min(1, w.Elapsed.TotalMilliseconds / ms), e = 1 - Math.Pow(1 - t, 3.2); s.One(Mix(a, f, e), (byte)(255 * Math.Min(1, t * 2.6))); DwmFlush(); if (t >= 1) break; }
                 Give(h); DwmFlush(); DwmFlush();
             }
             finally { Give(h); }
         });
     }
-    /// <summary>Shrinks a little and fades, then the program is asked to close. If it has a question first, its window is back at once.</summary>
+    /// <summary>A window as small as an icon, in the middle of it.</summary>
+    static Rectangle Small(Rectangle icon, Rectangle f) { double k = Math.Min(icon.Width / (double)Math.Max(1, f.Width), icon.Height / (double)Math.Max(1, f.Height)); int w = Math.Max(4, (int)(f.Width * k)), h = Math.Max(4, (int)(f.Height * k)); return new(icon.X + (icon.Width - w) / 2, icon.Y + (icon.Height - h) / 2, w, h); }
+
+    /// <summary>Shrinks back into the icon it came from, then the program is asked to close. Without an icon it shrinks a little and fades. If the program has a question first, its window is back at once.</summary>
     public static void Close(IntPtr h, Action close)
     {
         if (SN.IsIconic(h) || !SN.IsWindowVisible(h) || !Hide(h)) { close(); return; } busy[h] = Environment.TickCount64;
@@ -58,10 +61,11 @@ static class Genie
             bool sent = false;
             try
             {
-                var f = Now(h); using (var s = new Stage(f, f, IntPtr.Zero)) { s.Cut(h, 1, false); var w = Stopwatch.StartNew(); const double ms = 170; while (true) { double t = Math.Min(1, w.Elapsed.TotalMilliseconds / ms), e = t * t * (3 - 2 * t); s.One(Mix(f, Rectangle.Inflate(f, -f.Width / 16, -f.Height / 16), e), (byte)(255 * (1 - e))); DwmFlush(); if (t >= 1) break; } }
-                sent = true; close(); for (int i = 0; i < 12 && SN.IsWindow(h) && SN.IsWindowVisible(h); i++) Thread.Sleep(25);
+                var f = Now(h); var (icon, dock) = WindowHome.Ask(h); bool home = !icon.IsEmpty; var to = home ? Small(icon, f) : Rectangle.Inflate(f, -f.Width / 16, -f.Height / 16);
+                using (var s = new Stage(f, to, dock)) { s.Cut(h, 1, false); var w = Stopwatch.StartNew(); double ms = home ? 300 : 170; while (true) { double t = Math.Min(1, w.Elapsed.TotalMilliseconds / ms), e = t * t * (3 - 2 * t), o = home ? Math.Clamp((1 - t) / 0.35, 0, 1) : 1 - e; s.One(Mix(f, to, e), (byte)(255 * o)); DwmFlush(); if (t >= 1) break; } }
+                sent = true; close(); Task.Run(() => { try { var gone = Stopwatch.StartNew(); while (SN.IsWindow(h) && SN.IsWindowVisible(h)) { Thread.Sleep(25); if (!IsWindowEnabled(h) || GetLastActivePopup(h) is var q && q != h && SN.IsWindowVisible(q)) break; if (gone.ElapsedMilliseconds > (WindowHome.Answers(h) ? 350 : 1800)) break; } } finally { Give(h); } }); // slow to end: it stays out of sight; asking something: it is back
             }
-            finally { if (!sent) close(); Give(h); }
+            finally { if (!sent) { Give(h); close(); } }
         });
     }
 
@@ -239,6 +243,7 @@ static class Genie
         public void Dispose() { DestroyHandle(); b.Dispose(); }
     }
     struct SIZE { public int w, h; } [StructLayout(LayoutKind.Sequential)] struct PLACE { public int size, flags, show; public SN.POINT min, max; public SN.RECT n; }
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h); [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
     [DllImport("dwmapi.dll")] static extern int DwmFlush(); [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, int k, byte a, int f); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr RemoveProp(IntPtr h, string n);
     [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref PLACE p); [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr h); [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c);
 

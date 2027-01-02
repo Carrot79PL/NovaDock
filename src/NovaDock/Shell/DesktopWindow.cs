@@ -539,6 +539,7 @@ public class DesktopWindow : Window
     // ---------- actions ----------
     void OpenItem(DeskItem i, bool admin = false)
     {
+        try { var c = new Point(i.X.Target, i.Y.Target - CellH / 2 + 8 + Icon / 2); var a = PointToScreen(new Point(c.X - Icon / 2, c.Y - Icon / 2)); var b = PointToScreen(new Point(c.X + Icon / 2, c.Y + Icon / 2)); WindowHome.Clicked(i.Path, new((int)a.X, (int)a.Y, (int)(b.X - a.X), (int)(b.Y - a.Y)), IntPtr.Zero); } catch (InvalidOperationException) { }
         if (i.Live != null && !i.Thumb) { i.OpenFor = 0.9; i.Op.V = 9; i.S.V = 3; Loop(); FileOps.Open(i.Path, Cfg.OwnFiles, app.Dir, admin); return; } // the icon itself opens
         i.Burst = 0; rippleAt = new Point(i.X.Target, i.Y.Target - CellH / 2 + 8 + Icon / 2); rippleT = 0; ripple.Visibility = Visibility.Visible; Loop();
         FileOps.Open(i.Path, Cfg.OwnFiles, app.Dir, admin);

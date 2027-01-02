@@ -124,13 +124,16 @@ static class FileOps
 
     /// <summary>Opens files with their program; folders in Nova Files when the user chose it, otherwise in Explorer.</summary>
     /// <summary>The folder a shortcut leads to; null when it leads to something else, or nowhere, or to a place in the network that does not answer at once.</summary>
-    public static string FolderOf(string path)
+    public static string FolderOf(string path) => Target(path) is { } l ? Folder(l.path, l.args) : null;
+    /// <summary>The program or file a shortcut leads to; null when it says nothing.</summary>
+    public static string TargetOf(string path) => Target(path) is { path: { Length: > 0 } p } ? Environment.ExpandEnvironmentVariables(p) : null;
+    static (string path, string args)? Target(string path)
     {
         if (path == null || !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return null;
         try
         {
             var l = (IShellLink)new ShellLink(); ((System.Runtime.InteropServices.ComTypes.IPersistFile)l).Load(path, 0); string t, args; try { var b = new System.Text.StringBuilder(1024); l.GetPath(b, b.Capacity, IntPtr.Zero, 0); t = b.ToString(); b.Clear(); l.GetArguments(b, b.Capacity); args = b.ToString().Trim(); } finally { Marshal.ReleaseComObject(l); }
-            return Folder(t, args);
+            return (t, args);
         }
         catch { return null; }
     }

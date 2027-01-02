@@ -1,0 +1,58 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using Rectangle = System.Drawing.Rectangle;
+using Point = System.Windows.Point;
+
+namespace NovaDock;
+
+/// <summary>Windows that grow out of the icon they were opened from and go back into it.</summary>
+static partial class ShellTest
+{
+    /// <summary>The blue of the test window in a picture of the scene, in pixels of the screen.</summary>
+    static Rectangle BlueBox(System.Drawing.Bitmap b)
+    {
+        int l = 999, t = 999, r = -1, d = -1; for (int i = 1; i < b.Width; i += 2) for (int j = 1; j < b.Height; j += 2) { var c = b.GetPixel(i, j); if (c.B > c.R + 40) { l = Math.Min(l, i); r = Math.Max(r, i); t = Math.Min(t, j); d = Math.Max(d, j); } }
+        if (r < 0) return Rectangle.Empty; double kx = Scene.Width / (double)b.Width, ky = Scene.Height / (double)b.Height; return Rectangle.FromLTRB((int)(Scene.X + l * kx), (int)(Scene.Y + t * ky), (int)(Scene.X + (r + 1) * kx), (int)(Scene.Y + (d + 1) * ky));
+    }
+    static async Task Homes(string cfg)
+    {
+        for (int i = 0; i < 200 && IdleSeconds() < 6; i++) await Task.Delay(250); if (IdleSeconds() < 6) { Want(false, "the user is working, not tried"); return; }
+        foreach (var r in new[] { new Rectangle(-1920, -40, 96, 84), new Rectangle(3700, 2100, 64, 64) }) Want(WindowHome.Unpack(WindowHome.Pack(r)) == r, $"{r} survives the message");
+        WindowHome.Suffix = ".Test" + Environment.ProcessId; var all = new List<Process>(); var hooks = new List<IntPtr>(); var me = Environment.ProcessPath; var home = new Rectangle(1750, 1480, 84, 84); int asked = 0; IntPtr one = IntPtr.Zero;
+        var dock = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("test dock") { Width = 10, Height = 10, PositionX = -20000, WindowStyle = unchecked((int)0x80000000) });
+        dock.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) => { if (!WindowHome.Asked(m)) return IntPtr.Zero; done = true; asked++; return WindowHome.Find(w) is { } r ? WindowHome.Pack(r) : IntPtr.Zero; }); WindowHome.Listen(dock.Handle);
+        try
+        {
+            var back = await Born("back", Scene.X, Scene.Y, all); SN.SetWindowPos(back, (IntPtr)(-1), 0, 0, 0, 0, 0x13); await Task.Delay(600); IntPtr born = IntPtr.Zero; Rectangle? claimed = null;
+            SN.WinEventProc show = (_, _, w, obj, child, _, _) => { if (obj != 0 || child != 0 || born != IntPtr.Zero || !SN.IsWindowVisible(w)) return; SN.GetWindowThreadProcessId(w, out int p); if (!MacFrames.TestPids.Contains(p) || !OpenApps.Text(w).StartsWith("Próba")) return; born = w; SN.SetWindowPos(w, (IntPtr)(-1), 0, 0, 0, 0, 0x13); claimed = WindowHome.Claim(w, me, false); Genie.Open(w, claimed ?? default, IntPtr.Zero, claimed != null); };
+            hooks.Add(SN.SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, show, 0, 0, 2)); WindowHome.Clicked(me, home, IntPtr.Zero);
+            Task<IntPtr> b = null; var f = await Film_("home-open", 1500, () => b = Born("std", 900, 500, all)); one = await b; await Task.Delay(300); var full = Of(one); Want(claimed == home, "the new window knows its icon");
+            string Way(List<(double ms, System.Drawing.Bitmap b)> q) => string.Join(" ", q.Select(x => { var r = BlueBox(x.b); return r.IsEmpty ? $"{x.ms:0}:-" : $"{x.ms:0}:{r.X + r.Width / 2},{r.Y + r.Height / 2} {r.Width}"; }));
+            bool Near(Rectangle r, Rectangle i, int far) => !r.IsEmpty && Math.Abs(r.X + r.Width / 2 - i.X - i.Width / 2) < far && Math.Abs(r.Y + r.Height / 2 - i.Y - i.Height / 2) < far;
+            Log("open: " + Way(f)); var seen = f.Select(x => BlueBox(x.b)).Where(r => !r.IsEmpty).ToList(); Want(seen.Count > 3 && seen[0].Width < full.Width * 0.75 && seen[0].Y + seen[0].Height / 2 > full.Y + full.Height / 2 + 30, $"it starts small, towards the icon ({seen.FirstOrDefault()}), whole window {full}"); Want(seen.Count > 0 && Near(seen[^1], full, 60), "and ends at its own place");
+            Want(SN.GetProp(one, Genie.Ghost) == IntPtr.Zero && (SN.GetWindowLong(one, SN.GWL_EXSTYLE) & 0x80000) == 0, "the new window is whole");
+            f = await Film_("home-close", 700, () => Genie.Close(one, () => Win.PostMessage(one, 0x10, IntPtr.Zero, IntPtr.Zero))); Log("close: " + Way(f)); seen = f.Select(x => BlueBox(x.b)).Where(r => !r.IsEmpty).ToList(); Want(asked == 1, $"the dock was asked for the way back once ({asked})");
+            Want(seen.Count > 3 && Near(seen[^1], home, 90) && seen[^1].Width < 260, $"it ends at the icon ({seen.LastOrDefault()})"); await Task.Delay(300); Want(!SN.IsWindow(one), "the window is closed"); WindowHome.Gone(one);
+
+            // who may take a note
+            born = (IntPtr)1; WindowHome.Forget(); var x1 = await Born("std", 900, 500, all); var x2 = await Born("std", 1000, 700, all); foreach (var x in new[] { x1, x2 }) SN.SetWindowPos(x, (IntPtr)(-1), 0, 0, 0, 0, 0x13); Want(WindowHome.Claim(x1, me, false) == null, "no click: no icon"); WindowHome.Clicked(me, home, IntPtr.Zero);
+            Want(WindowHome.Claim(x1, me, true) == null, "a window of Nova Files does not take the click on a program"); Want(WindowHome.Claim(x1, me, false) == home && WindowHome.Claim(x2, me, false) == null, "one click, one program"); await Task.Delay(30);
+            WindowHome.Clicked(Path.GetTempPath(), home, IntPtr.Zero); Want(WindowHome.Claim(x2, me, false) == null && WindowHome.Claim(x2, me, true) == home, "a folder belongs to Nova Files"); await Task.Delay(30);
+            WindowHome.Clicked(me, home, x1); Want(WindowHome.Claim(x2, me, false) == home, "an icon in a window"); SN.GetWindowRect(x1, out var at); SN.SetWindowPos(x1, IntPtr.Zero, at.L + 40, at.T - 30, 0, 0, 0x15); await Task.Delay(150); Want(WindowHome.Find(x2) == new Rectangle(home.X + 40, home.Y - 30, 84, 84), $"it moves with the window: {WindowHome.Find(x2)}");
+            SN.ShowWindow(x1, 7); await Task.Delay(400); Want(WindowHome.Find(x2) == null, "a minimised window has no icon to go back to"); int before = asked; bool told = false; f = await Film_("home-none", 450, () => Genie.Close(x2, () => told = true)); await Task.Delay(700); Want(told && asked == before + 1 && SN.GetProp(x2, Genie.Ghost) == IntPtr.Zero && (SN.GetWindowLong(x2, SN.GWL_EXSTYLE) & 0x80000) == 0, "without an icon it fades; a window that stays open is back"); GC.KeepAlive(show);
+        }
+        finally { foreach (var k in hooks) SN.UnhookWinEvent(k); foreach (var p in all) try { p.Kill(); } catch { } dock.Dispose(); }
+    }
+
+    /// <summary>A folder that is opened in the same window of Nova Files, and the way back.</summary>
+    static async Task Inside(string cfg)
+    {
+        var root = Path.Combine(dir, "Folder"); if (Directory.Exists(root)) Directory.Delete(root, true); foreach (var n in new[] { "Alfa", "Beta", "Gamma", "Delta" }) { Directory.CreateDirectory(Path.Combine(root, n)); for (int i = 0; i < 7; i++) File.WriteAllText(Path.Combine(root, n, $"plik {n} {i}.txt"), "x"); }
+        FilesApp.Dir = cfg; FilesApp.Cfg = new ShellConfig(); var w = View(root); await Task.Delay(1500); var e = (FrameworkElement)w.Content; var icon = w.TestIcon("Gamma"); Want(icon.Width > 20, $"the icon of Gamma: {icon}");
+        async Task<List<(double, ImageSource)>> Roll(Action go) { var r = new List<(double, ImageSource)>(); var sw = Stopwatch.StartNew(); go(); while (sw.ElapsedMilliseconds < 620) { r.Add((sw.Elapsed.TotalMilliseconds, Snap(e, 0.5))); await Task.Delay(30); } return r; }
+        void Sheet(string n, List<(double ms, ImageSource s)> q) { q = q.Take(12).ToList(); double a = e.ActualWidth * 0.5, b = e.ActualHeight * 0.5; Log($"{n}: " + string.Join(" ", q.Select(x => $"{x.ms:0}"))); Save(n + ".png", a * 4, b * 3, 1, dc => { dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(40, 44, 52)), null, new Rect(0, 0, a * 4, b * 3)); for (int i = 0; i < q.Count; i++) dc.DrawImage(q[i].s, new Rect(i % 4 * a, i / 4 * b, a, b)); }); }
+        Sheet("inside-open", await Roll(() => w.TestOpen("Gamma"))); Want(w.Title.StartsWith("Gamma") && w.TestIcon("plik Gamma 3.txt").Width > 10, "the folder is open and its files lie in place"); Sheet("inside-back", await Roll(w.TestBack)); await Task.Delay(300); Want(w.Title.StartsWith("Folder") && w.TestIcon("Gamma") == icon, $"back: Gamma is where it was ({w.TestIcon("Gamma")})"); w.Close();
+    }
+}
