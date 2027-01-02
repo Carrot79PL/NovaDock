@@ -30,6 +30,7 @@ public partial class DockWindow
             {
                 if (lens != l) return; try { System.IO.File.Delete(LensMark); } catch { } // it works, or failed in good order
                 if (l.GaveUp) { lensOver = true; EndLens(me); }
+                else l.Restack(me);
                 view.InvalidateVisual();
             });
         }
@@ -83,7 +84,7 @@ public partial class DockWindow
         if (backdrop == null) return;
         if (!visible || !IsVisible) { lens?.Rest(); if (backdrop.IsVisible) backdrop.Hide(); return; }
         if (lens != null) { lens.Place(px, radiusPx, GetDpiForSystem() / 96.0, new WindowInteropHelper(this).Handle); if (lens.Working) { if (backdrop.IsVisible) backdrop.Hide(); return; } }
-        if (!backdrop.IsVisible) backdrop.Show();
+        if (!backdrop.IsVisible) { backdrop.Show(); backdrop.Reset(); }
         backdrop.Place(px, radiusPx);
     }
 

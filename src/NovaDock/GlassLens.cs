@@ -22,11 +22,13 @@ namespace NovaDock;
 sealed class GlassLens : IDisposable
 {
     const int Margin = 2; // room for the dark line around the glass
-    readonly object gate = new(); readonly Thread thread; readonly AutoResetEvent wake = new(false); readonly Action<string> log;
+    readonly object gate = new(), place = new(); readonly Thread thread, painter; readonly AutoResetEvent wake = new(false), paint = new(false); readonly Action<string> log;
     IntPtr hwnd; volatile bool stop, active, working, broken; int fails; bool ever;
 
+    // guarded by place, held only for a moment: the thread of the dock must never wait for the graphics card
+    Rect bar = Rect.Empty, win; bool stale; double radius, scale = 1; float[] tint = { 0.34f, 0.34f, 0.34f, 0.22f }; float rim = 0.24f;
     // guarded by gate
-    Rect bar = Rect.Empty; double radius, scale = 1; RawRect strip; bool stripMoved; float[] tint = { 0.34f, 0.34f, 0.34f, 0.22f }; float rim = 0.24f;
+    RawRect strip; bool stripMoved; 
     ID3D11Device device; ID3D11DeviceContext context; IDXGIOutputDuplication copy; RawRect monitor;
     ID3D11Texture2D picture, spare, count; ID3D11ShaderResourceView view, spareView; ID3D11RenderTargetView countTo; ID3D11Query anyPixel; ID3D11PixelShader differs; bool filled, unsure; // unsure: the next new picture counts, whatever it says it changed
     string name; float white = 1; long whiteAt; // HDR: how bright Windows shows the white of ordinary programs
@@ -45,6 +47,7 @@ sealed class GlassLens : IDisposable
         this.log = log; hwnd = MakeWindow();
         if (!Hide_(hwnd, true)) { GaveUp = true; return; }
         thread = new Thread(Run) { IsBackground = true, Name = "liquid glass" }; thread.Start();
+        painter = new Thread(Paint) { IsBackground = true, Name = "liquid glass, drawing" }; painter.Start();
     }
 
     /// <summary>Keeps a window out of screenshots, recordings and our own picture of the screen (Windows 10 2004 or newer), or lets it back in.</summary>
@@ -55,41 +58,55 @@ sealed class GlassLens : IDisposable
     public void Strip(Rect px)
     {
         var s = new RawRect((int)Math.Floor(px.Left), (int)Math.Floor(px.Top), (int)Math.Ceiling(px.Right), (int)Math.Ceiling(px.Bottom));
-        lock (gate) { if (s.Equals(strip)) return; strip = s; stripMoved = true; } wake.Set();
+        lock (gate) { if (s.Equals(strip)) return; strip = s; stripMoved = true; } lock (place) stale = true; wake.Set();
     }
 
     /// <summary>tint: the colour laid over the glass with its strength; light: the line of light along the edges (0–1).</summary>
     public void Look(System.Windows.Media.Color c, double light)
     {
-        lock (gate) { tint = new[] { c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f }; rim = (float)light; Try(Draw); }
+        lock (place) { tint = new[] { c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f }; rim = (float)light; } paint.Set();
     }
 
     public void Place(Rect px, double radiusPx, double pxPerPt, IntPtr below)
     {
         if (px.IsEmpty || px.Width < 2) return;
         var r = new Rect(Math.Round(px.X), Math.Round(px.Y), Math.Round(px.Width), Math.Round(px.Height));
-        lock (gate)
+        bool moved;
+        lock (place)
         {
-            bool same = r == bar && Math.Abs(radiusPx - radius) < 0.1; bar = r; radius = radiusPx; scale = pxPerPt;
-            if (same && active) return;
-            if (working) Try(Draw);
+            if (r == bar && Math.Abs(radiusPx - radius) < 0.1 && active && !stale) return; stale = false;
+            bar = r; radius = radiusPx; scale = pxPerPt;
+            // the window is as long as the dock can ever get, only the bar drawn in it grows: moving the window and drawing are two steps, the ends would tremble
+            var s = strip; var w = r.Width >= r.Height ? new Rect(Math.Min(s.Left, r.X - Margin), r.Y - Margin, 0, r.Height + 2 * Margin) : new Rect(r.X - Margin, Math.Min(s.Top, r.Y - Margin), r.Width + 2 * Margin, 0);
+            if (r.Width >= r.Height) w.Width = Math.Max(s.Right, r.Right + Margin) - w.X; else w.Height = Math.Max(s.Bottom, r.Bottom + Margin) - w.Y;
+            moved = w != win; win = w;
         }
-        SetWindowPos(hwnd, below, (int)r.X - Margin, (int)r.Y - Margin, (int)r.Width + 2 * Margin, (int)r.Height + 2 * Margin, 0x0010 | 0x0200 | (working ? 0x0040 : 0) | (below == IntPtr.Zero ? 0x0004 : 0));
+        if (moved || !active) SetWindowPos(hwnd, below, (int)win.X, (int)win.Y, (int)win.Width, (int)win.Height, 0x0010 | 0x0200 | (working ? 0x0040 : 0) | (below == IntPtr.Zero ? 0x0004 : 0));
         if (!active) { active = true; wake.Set(); }
+        paint.Set();
     }
+
+    /// <summary>Right under the dock again: a window that has just been shown may stand above it and cover the icons.</summary>
+    public void Restack(IntPtr below) => SetWindowPos(hwnd, below, 0, 0, 0, 0, 0x0010 | 0x0200 | 0x0001 | 0x0002);
 
     /// <summary>The dock is out of sight (hidden, or a game runs): stop watching the screen.</summary>
     public void Rest() { if (!active) return; active = false; ShowWindow(hwnd, 0); }
 
     public void Dispose()
     {
-        stop = true; working = false; wake.Set();
-        if (thread == null || thread.Join(1500)) lock (gate) Free(); // never under the feet of the other thread: rather leave it to the end of the process
+        stop = true; working = false; wake.Set(); paint.Set();
+        if (thread == null || thread.Join(1500) && painter.Join(1500)) lock (gate) Free(); // never under the feet of the other thread: rather leave it to the end of the process
         if (hwnd != IntPtr.Zero) { DestroyWindow(hwnd); hwnd = IntPtr.Zero; }
     }
 
     /// <summary>Only the watching thread may take things apart, it could be waiting inside one of them.</summary>
     void Try(Action a) { if (broken) return; try { a(); } catch (Exception e) { log("glass: " + e.Message); broken = true; wake.Set(); } }
+
+    // ---------- the thread that draws when the bar moves ----------
+    void Paint()
+    {
+        while (true) { paint.WaitOne(); if (stop) return; if (working || filled) lock (gate) if (!stop) Try(Draw); }
+    }
 
     // ---------- the thread that watches the screen ----------
     void Run()
@@ -108,6 +125,7 @@ sealed class GlassLens : IDisposable
                 try { lock (gate) if (copy == c && info.LastPresentTime != 0 && (!filled || unsure || Touched(c, info))) { bool first = !filled || unsure; Take(frame); unsure = false; if (first || Different()) Draw(); } } // no present time: an empty stand-in, black and in another format, that Windows gives first
                 finally { frame?.Dispose(); c.ReleaseFrame(); }
                 fails = 0; if (filled) Tell(true);
+                if (!stop) wake.WaitOne(10); // what moves under the glass is taken about 60 times a second, enough for a film; the bar itself moves at the full rate
             }
             catch (Exception e) // another resolution, the lock screen, a full-screen game, a lost graphics card
             {
@@ -216,7 +234,7 @@ sealed class GlassLens : IDisposable
     /// </summary>
     bool Different()
     {
-        if (bar.IsEmpty) return false;
+        Rect bar; lock (place) bar = this.bar; if (bar.IsEmpty) return false;
         context.OMSetRenderTargets(countTo); context.RSSetViewport((float)Math.Max(0, bar.X - strip.Left - 1), (float)Math.Max(0, bar.Y - strip.Top - 1), (float)bar.Width + 2, (float)bar.Height + 2);
         context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList); context.VSSetShader(corner); context.PSSetShader(differs); context.PSSetShaderResource(0, view); context.PSSetShaderResource(1, spareView);
         context.Begin(anyPixel); context.Draw(3, 0); context.End(anyPixel); context.PSUnsetShaderResource(1); Compared++;
@@ -227,20 +245,20 @@ sealed class GlassLens : IDisposable
 
     void Draw()
     {
-        if (device == null || !filled || bar.IsEmpty) return;
-        int w = (int)bar.Width + 2 * Margin, h = (int)bar.Height + 2 * Margin;
-        if (chain == null || w > chainW || h > chainH) Chain(Math.Max(w, strip.Right - strip.Left + 2 * Margin), Math.Max(h, chainH));
-        Paint(target, w, h);
+        Rect win; lock (place) { if (bar.IsEmpty) return; win = this.win; } if (device == null || !filled) return;
+        int w = (int)win.Width, h = (int)win.Height; if (chain == null || w > chainW || h > chainH) Chain(Math.Max(w, chainW), Math.Max(h, chainH));
+        Paint(target, w, h, win);
         chain.Present(0, PresentFlags.None).CheckError(); Drawn++;
     }
 
-    void Paint(ID3D11RenderTargetView target, int w, int h)
+    void Paint(ID3D11RenderTargetView target, int w, int h, Rect win)
     {
+        Rect bar; double radius, scale; float[] tint; float rim; lock (place) { bar = this.bar; radius = this.radius; scale = this.scale; tint = this.tint; rim = this.rim; }
         float x = (float)bar.X - strip.Left, y = (float)bar.Y - strip.Top, k = (float)scale;
         var v = new Values
         {
             L = x, T = y, R = x + (float)bar.Width, B = y + (float)bar.Height, W = strip.Right - strip.Left, H = strip.Bottom - strip.Top, Radius = Math.Max(1, (float)radius),
-            BendWidth = 13 * k, BendDepth = 27 * k, Blur = 0.5f * k, Scale = k, Rim = rim, Tr = tint[0], Tg = tint[1], Tb = tint[2], Ta = tint[3], Ox = x - Margin, Oy = y - Margin, White = picture.Description.Format == Format.R16G16B16A16_Float ? white : 0,
+            BendWidth = 13 * k, BendDepth = 27 * k, Blur = 0.5f * k, Scale = k, Rim = rim, Tr = tint[0], Tg = tint[1], Tb = tint[2], Ta = tint[3], Ox = (float)win.X - strip.Left, Oy = (float)win.Y - strip.Top, White = picture.Description.Format == Format.R16G16B16A16_Float ? white : 0,
         };
         context.UpdateSubresource(in v, values);
         context.OMSetRenderTargets(target); context.ClearRenderTargetView(target, new Color4(0, 0, 0, 0)); context.RSSetViewport(0, 0, w, h);
@@ -263,7 +281,7 @@ sealed class GlassLens : IDisposable
             if (device == null || !filled) { log("glass: nothing to dump"); return; }
             Save(picture, seen); int w = (int)bar.Width + 2 * Margin, h = (int)bar.Height + 2 * Margin;
             using var t = device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)w, (uint)h, 1, 1, BindFlags.RenderTarget)); using var rt = device.CreateRenderTargetView(t);
-            Paint(rt, w, h); Save(t, made); log($"glass: bar {bar} strip {strip.Left},{strip.Top},{strip.Right},{strip.Bottom} scale {scale} format {picture.Description.Format} drawn {Drawn} compared {Compared} white {white}");
+            Paint(rt, w, h, new Rect(bar.X - Margin, bar.Y - Margin, w, h)); Save(t, made); log($"glass: bar {bar} strip {strip.Left},{strip.Top},{strip.Right},{strip.Bottom} scale {scale} format {picture.Description.Format} drawn {Drawn} compared {Compared} white {white}");
         }
     }
     void Save(ID3D11Texture2D t, string file)
@@ -314,13 +332,14 @@ sealed class GlassLens : IDisposable
     static IntPtr MakeWindow()
     {
         if (cls == 0) { var c = new WNDCLASS { proc = Marshal.GetFunctionPointerForDelegate(proc), name = "NovaDock.Glass", inst = GetModuleHandle(null) }; cls = RegisterClass(ref c); }
-        return CreateWindowEx(0x00200000 | 0x08000000 | 0x80 | 0x20 | 0x8, "NovaDock.Glass", "", 0x80000000, -30000, -30000, 10, 10, IntPtr.Zero, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero); // no own surface, no activate, tool, transparent, topmost
+        var h = CreateWindowEx(0x00200000 | 0x00080000 | 0x08000000 | 0x80 | 0x20 | 0x8, "NovaDock.Glass", "", 0x80000000, -30000, -30000, 10, 10, IntPtr.Zero, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero); SetLayeredWindowAttributes(h, 0, 255, 2); return h; // layered: with "transparent" clicks pass to other programs too; no own surface, no activate, tool, transparent, topmost
     }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct WNDCLASS { public uint style; public IntPtr proc; public int a, b; public IntPtr inst, icon, cursor, back; public string menu, name; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegisterClassW")] static extern ushort RegisterClass(ref WNDCLASS c);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateWindowExW")] static extern IntPtr CreateWindowEx(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr param);
     [DllImport("user32.dll", EntryPoint = "DefWindowProcW")] static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetModuleHandleW")] static extern IntPtr GetModuleHandle(string n);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, int key, byte alpha, int flags);
     [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
