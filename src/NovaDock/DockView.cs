@@ -42,7 +42,7 @@ public class DockView : FrameworkElement
     bool externalDrag; Slot iconTarget;
     int insertIndex = -1;
     public Slot HoverSlot;
-    Rect bar; double barA0, barA1;
+    Rect bar; double barA0, barA1, focusA, restA0, restA1;
     double unit;
 
     Brush bgBrush, labelBg, labelFg; Pen bgPen; Typeface tf;
@@ -265,34 +265,8 @@ public class DockView : FrameworkElement
         for (int i = 0; i < n; i++) { bw[i] = BaseW(list[i]); totalBase += bw[i]; }
         double baseStart = BaseStart(totalBase);
         double maxScale = Math.Max(1, Cfg.ZoomSize / s), r = Math.Max(0.5, Cfg.ZoomRange) * unit;
-        var w = new double[n];
-        double bp = baseStart;
-        for (int i = 0; i < n; i++)
-        {
-            if (IsGap(list[i])) w[i] = bw[i]; // separators and spacers do not magnify
-            else
-            {
-                double d = smoothA - (bp + bw[i] / 2);
-                double g = Shrink.Wave(d, r);
-                w[i] = s * (1 + (maxScale - 1) * strength * g);
-            }
-            bp += bw[i] + sp;
-        }
-        // anchor: the point under the cursor stays under the cursor
-        double p;
-        if (n == 0 || smoothA <= baseStart) p = smoothA - baseStart;
-        else
-        {
-            double zp = 0; bp = baseStart; p = double.NaN;
-            for (int i = 0; i < n; i++)
-            {
-                double lb = bw[i] + sp, lz = w[i] + sp;
-                if (smoothA < bp + lb) { p = zp + (smoothA - bp) / lb * lz; break; }
-                bp += lb; zp += lz;
-            }
-            if (double.IsNaN(p)) p = zp + (smoothA - bp);
-        }
-        double a = strength > 0 ? smoothA - p : baseStart;
+        var w = new double[n]; var still = new bool[n]; for (int i = 0; i < n; i++) still[i] = IsGap(list[i]); // separators and spacers do not magnify
+        double a = DockWave.Lay(bw, still, sp, baseStart, smoothA, r, s * (maxScale - 1) * strength, baseStart - pad - 4, L - baseStart - totalBase - pad - 4, w, out focusA); if (strength <= 0) a = baseStart; restA0 = baseStart; restA1 = baseStart + totalBase;
         double first = a, last = a;
         for (int i = 0; i < n; i++)
         {
@@ -521,6 +495,7 @@ public class DockView : FrameworkElement
 
     int ComputeInsert(double a)
     {
+        if (strength > 0 && Math.Abs(a - smoothA) < 400) a = Math.Clamp(a + focusA - smoothA, restA0 - 1, restA1 + 1); // the wave has moved the icons under the mouse
         var vis = Slots.Where(x => !(dragging && x == pressSlot)).ToList();
         double sp = Cfg.Spacing, total = vis.Sum(BaseW) + Cfg.IconSize + sp * vis.Count;
         double bp = BaseStart(total);
