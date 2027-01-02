@@ -50,6 +50,22 @@ static partial class ShellTest
         finally { foreach (var k in hooks) SN.UnhookWinEvent(k); foreach (var p in all) try { p.Kill(); } catch { } dock.Dispose(); }
     }
 
+    /// <summary>A window of Nova Files of its own: out of an icon and back into it.</summary>
+    static async Task FolderWindow(string cfg)
+    {
+        for (int i = 0; i < 200 && IdleSeconds() < 6; i++) await Task.Delay(250); if (IdleSeconds() < 6) { Want(false, "the user is working, not tried"); return; }
+        var root = Path.Combine(dir, "Okno"); foreach (var n in new[] { "Alfa", "Beta", "Gamma", "Delta" }) Directory.CreateDirectory(Path.Combine(root, n)); WindowHome.Suffix = ".Test" + Environment.ProcessId; FilesApp.Dir = cfg; FilesApp.Cfg = new ShellConfig { Motion = true }; FilesWindow.TestMove = true; var all = new List<Process>(); var home = new Rectangle(1750, 1480, 84, 84);
+        try
+        {
+            _ = Born("back", Scene.X, Scene.Y, all); IntPtr back = IntPtr.Zero; for (int i = 0; i < 60 && back == IntPtr.Zero; i++) { await Task.Delay(50); back = SN.FindWindow(null, "Próba back"); } SN.SetWindowPos(back, (IntPtr)(-1), Scene.X, Scene.Y, Scene.Width, Scene.Height, 0x10); await Task.Delay(400); bool cloaked(IntPtr h) => Win.DwmGetWindowAttribute(h, 14, out int c, 4) == 0 && c != 0;
+            WindowHome.Clicked(root, home, IntPtr.Zero); FilesWindow w = null; var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            await Film_("folder-open", 1100, () => ui.BeginInvoke(() => { w = new FilesWindow(root) { Topmost = true, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 700 / SN.Dpi, Top = 480 / SN.Dpi, Width = 800, Height = 560 }; w.Show(); }));
+            var h = new System.Windows.Interop.WindowInteropHelper(w).Handle; Want(!cloaked(h), "the window is shown"); Want(WindowHome.Find(h) == home, "it knows its icon");
+            await Film_("folder-close", 700, () => ui.BeginInvoke(w.Close)); await Task.Delay(300); Want(!SN.IsWindow(h), "the window is closed");
+        }
+        finally { foreach (var p in all) try { p.Kill(); } catch { } }
+    }
+
     /// <summary>A folder that is opened in the same window of Nova Files, and the way back.</summary>
     static async Task Inside(string cfg)
     {

@@ -70,6 +70,15 @@ public partial class FilesWindow
     /// <summary>This window is being closed: first it goes back into its icon. True: it closes itself when it is there.</summary>
     bool Shrink()
     {
-        if (gone || ShellTest.On || !Moving || hwnd == IntPtr.Zero || SN.IsIconic(hwnd) || Left < -10000 || Application.Current?.Dispatcher.HasShutdownStarted == true) return false; gone = true; closing = true; under?.Hide(); Genie.Close(hwnd, () => Dispatcher.BeginInvoke(Close)); return true;
+        if (gone || ShellTest.On && !TestMove || !Moving || hwnd == IntPtr.Zero || SN.IsIconic(hwnd) || Cloaked || Left < -10000 || Application.Current?.Dispatcher.HasShutdownStarted == true) return false;
+        gone = true; closing = true; Genie.CloseOwn(hwnd, under?.Handle ?? IntPtr.Zero, WindowHome.Find(hwnd), () => Dispatcher.BeginInvoke(Close)); return true;
+    }
+    internal static bool TestMove;
+    /// <summary>A new window stays out of sight until its content is drawn, then it grows out of the icon that was clicked, or out of its tile in the dock.</summary>
+    void Grow()
+    {
+        if (ShellTest.On && !TestMove || !Cfg.Motion || WindowStartupLocation == WindowStartupLocation.Manual && Left < -10000) return; Genie.Cloak(hwnd, true); bool begun = false;
+        void Go() { if (begun) return; begun = true; Genie.OpenOwn(hwnd, WindowHome.Claim(hwnd, "", true)); }
+        ContentRendered += (_, _) => Go(); var late = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) }; late.Tick += (_, _) => { late.Stop(); Go(); }; late.Start();
     }
 }
