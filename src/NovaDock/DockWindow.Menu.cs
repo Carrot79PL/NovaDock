@@ -119,11 +119,17 @@ public partial class DockWindow
 
     sealed class MenuGlass
     {
-        readonly FrameworkElement panel; readonly HwndSource src; readonly double radius; GlassBackdrop glass;
+        readonly FrameworkElement panel; readonly HwndSource src; readonly double radius; GlassBackdrop glass; readonly System.Windows.Threading.DispatcherTimer order = new() { Interval = TimeSpan.FromMilliseconds(60) };
         public MenuGlass(FrameworkElement p, HwndSource s, double r)
         {
-            panel = p; src = s; radius = r; glass = new GlassBackdrop { Below = s.Handle, SystemCorners = true, Title = "NovaDock – szkło" }; glass.Show(); glass.SetKind(false); Place();
-            panel.SizeChanged += Sized; panel.IsVisibleChanged += Shown; src.AddHook(Hook);
+            panel = p; src = s; radius = r; glass = new GlassBackdrop { Topmost = false, Below = s.Handle, SystemCorners = true, Title = "NovaDock – szkło" }; glass.Show(); glass.SetKind(false); Place();
+            panel.SizeChanged += Sized; panel.IsVisibleChanged += Shown; src.AddHook(Hook); order.Tick += (_, _) => Stack(); order.Start();
+        }
+        /// <summary>Directly under the menu. Windows and WPF move a menu between the topmost windows and the others while it opens (on the desktop it is not topmost), and the pane must go with it, or it covers the text.</summary>
+        void Stack()
+        {
+            if (glass == null || src.IsDisposed) return; IntPtr m = src.Handle, g = glass.Handle; if (SNext(m, 2) == g) return; bool top = (GetWindowLong(m, -20) & 8) != 0;
+            if (top != ((GetWindowLong(g, -20) & 8) != 0)) SPos(g, top ? (IntPtr)(-1) : (IntPtr)(-2), 0, 0, 0, 0, 0x0213); SPos(g, m, 0, 0, 0, 0, 0x0213);
         }
         void Sized(object o, SizeChangedEventArgs e) => Place(); void Shown(object o, DependencyPropertyChangedEventArgs e) { if (!panel.IsVisible) End(); }
         IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x47) { if (IsWindowVisible(h)) Place(); else End(); } else if (m == 2) End(); return IntPtr.Zero; } // moved or sized; destroyed
@@ -131,9 +137,11 @@ public partial class DockWindow
         {
             if (glass == null || !panel.IsVisible || panel.ActualWidth < 1 || src.IsDisposed || !GetWindowRect(src.Handle, out var r)) return; double s = src.CompositionTarget.TransformToDevice.M11, corner = 8 * s, big = radius * s;
             var o = panel.TransformToAncestor(src.RootVisual).Transform(new Point(0, 0)); double i = Math.Round(Math.Max(0, big - corner) * (1 - Math.Sqrt(0.5)));
-            glass.Place(new Rect(r.left + o.X * s + i, r.top + o.Y * s + i, Math.Max(2, panel.ActualWidth * s - 2 * i), Math.Max(2, panel.ActualHeight * s - 2 * i)), radius < 4 ? 0 : corner);
+            glass.Place(new Rect(r.left + o.X * s + i, r.top + o.Y * s + i, Math.Max(2, panel.ActualWidth * s - 2 * i), Math.Max(2, panel.ActualHeight * s - 2 * i)), radius < 4 ? 0 : corner); Stack();
         }
-        void End() { if (glass == null) return; var g = glass; glass = null; panel.Tag = null; panel.SizeChanged -= Sized; panel.IsVisibleChanged -= Shown; if (!src.IsDisposed) src.RemoveHook(Hook); g.Dispatcher.BeginInvoke(g.Dispose); g.Hide(); }
+        void End() { if (glass == null) return; var g = glass; glass = null; order.Stop(); panel.Tag = null; panel.SizeChanged -= Sized; panel.IsVisibleChanged -= Shown; if (!src.IsDisposed) src.RemoveHook(Hook); g.Dispatcher.BeginInvoke(g.Dispose); g.Hide(); }
     }
+    [DllImport("user32.dll", EntryPoint = "GetWindow")] static extern IntPtr SNext(IntPtr h, int c); [DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool SPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, int f);
+    internal static bool TestUnder(IntPtr menu) { var n = SNext(menu, 2); return Application.Current.Windows.OfType<GlassBackdrop>().Any(x => x.IsVisible && x.Handle == n); } internal static void TestMove(IntPtr h, int after) => SPos(h, (IntPtr)after, 0, 0, 0, 0, 0x0213);
     [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
 }
