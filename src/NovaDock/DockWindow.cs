@@ -96,6 +96,10 @@ public partial class DockWindow : Window
             return;
         }
         if (args.Contains("--sweep")) view.Sweep(); // test: the wave runs along the dock without the mouse
+        int gs = Array.IndexOf(args, "--captures-after"); // test: switches "Pokazuj dok na zrzutach" on after SECONDS, and off again after as many
+        if (gs >= 0) { int n = 0; var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(double.Parse(args[gs + 1], System.Globalization.CultureInfo.InvariantCulture)) }; t.Tick += (_, _) => { if (++n == 2) t.Stop(); Cfg.ShowInCaptures = n == 1; UpdateGlass(); Log($"glass: in captures {Cfg.ShowInCaptures}, lens {lens != null}"); }; t.Start(); }
+        int gf = Array.IndexOf(args, "--glass-freeze"); // test: --glass-freeze SECONDS FRACTION: the glass keeps its last picture and lets itself be photographed
+        if (gf >= 0) { double G(int k) => double.Parse(args[gf + k], System.Globalization.CultureInfo.InvariantCulture); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(G(1)) }; t.Tick += (_, _) => { t.Stop(); if (G(2) >= 0) view.ForceHover(G(2)); var me = new WindowInteropHelper(this).Handle; if (lens != null) { lens.Frozen = true; System.Threading.Thread.Sleep(300); lens.Uncover(); } GlassLens.Hide_(me, false); if (!args.Contains("--no-redraw")) view.InvalidateVisual(); Log($"glass: frozen, working {LensOn}"); }; t.Start(); }
         int gd = Array.IndexOf(args, "--glass-dump"); // test: --glass-dump DIR SECONDS
         if (gd >= 0) { int n = 0; var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(double.Parse(args[gd + 2], System.Globalization.CultureInfo.InvariantCulture)) }; t.Tick += (_, _) => { if (lens == null) { Log("glass: no lens"); return; } if (n == 0 && args.Contains("--glass-all")) lens.DumpAll = Path.Combine(args[gd + 1], "all.png"); lens.Dump(Path.Combine(args[gd + 1], $"seen{n}.png"), Path.Combine(args[gd + 1], $"made{n}.png")); if (++n == 3) t.Stop(); }; t.Start(); }
         if (args.Contains("--settings")) OpenSettings();

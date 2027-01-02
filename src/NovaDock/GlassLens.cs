@@ -96,6 +96,7 @@ sealed class GlassLens : IDisposable
     {
         while (!stop)
         {
+            if (Frozen) { wake.WaitOne(200); continue; }
             if (!active) { lock (gate) { copy?.Dispose(); copy = null; } wake.WaitOne(); continue; }
             try
             {
@@ -248,8 +249,11 @@ sealed class GlassLens : IDisposable
         context.Draw(3, 0);
     }
 
+    /// <summary>Test, only when Frozen.</summary>
+    public void Uncover() => Hide_(hwnd, false);
+
     /// <summary>Times drawn, for tests.</summary>
-    public int Drawn, Compared; public string DumpAll;
+    public int Drawn, Compared; public string DumpAll; public volatile bool Frozen;
 
     /// <summary>Test: what the glass sees and what it draws, as pictures. Screenshots cannot show either of them.</summary>
     public void Dump(string seen, string made)
