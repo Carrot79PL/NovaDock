@@ -52,6 +52,8 @@ Wszystko jest domyślnie wyłączone. Włącza się to w Ustawieniach, na stroni
 - **Baterie** pada, myszy i innych urządzeń w docku i jako krótkie powiadomienie wyspy: DS4Windows, pady XInput, Logitech (odbiornik Bolt), Bluetooth i laptop.
 - **Przezroczysty Eksplorator Windows** bez wstrzykiwania czegokolwiek do systemu.
 
+![Własne menu Start](docs/start.png)
+
 ![Zdarzenia na wyspie](docs/island.png)
 
 ![Animowane ikony](docs/icons.png)
