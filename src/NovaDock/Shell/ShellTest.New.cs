@@ -173,19 +173,23 @@ static partial class ShellTest
         foreach (var (edge, place) in new[] { ("Top", new Rect(b.Left + 1500, b.Top + 40, 74, 74)), ("Left", new Rect(b.Left + 30, b.Top + 900, 74, 74)), ("Right", new Rect(b.Right - 110, b.Top + 900, 74, 74)) }) { at = place; var e = new StartPanel(DockConfig.LiquidGlass(true), () => at, edge, k, IntPtr.Zero, false); e.Show(); await Task.Delay(250); var g = e.TestPlace; var o = new Rect(place.X / k, place.Y / k, place.Width / k, place.Height / k); Want(!g.IntersectsWith(o) && g.Left >= b.Left / k && g.Right <= b.Right / k && g.Top >= b.Top / k && g.Bottom <= b.Bottom / k && Panes() == 1, $"edge {edge}: {g.X:0},{g.Y:0} {g.Width:0}x{g.Height:0}"); e.Back(); await Task.Delay(200); Want(Panes() == 0, "gone"); }
         back.Close();
     }
-    /// <summary>The ends of the dock while the mouse goes along it: the far one stays, nothing jumps, the highest icon is the one under the mouse.</summary>
+    /// <summary>The dock while the mouse goes along it: the icon pointed at stays under the mouse, the far end stands still, nothing jumps.</summary>
     static Task Wave()
     {
-        foreach (var (name, sp, gaps, before) in new[] { ("gap after the second icon", 0.0, new[] { 2, 7, 11, 16, 18 }, 498.0), ("as on this computer", 0.0, new[] { 2, 9, 20 }, 466.0), ("with room between", 4.0, new[] { 5 }, 504.0), ("at the edge of the screen", 4.0, new[] { 5 }, 0.0) })
+        foreach (var (name, sp, gaps) in new[] { ("gap after the second icon", 0.0, new[] { 2, 7, 11, 16, 18 }), ("with room between", 4.0, new[] { 5, 12 }) })
         {
-            int n = 25; double icon = 65, grow = 130, reach = 3.1 * (icon + sp), start = before + 14; var rest = new double[n]; var still = new bool[n]; for (int i = 0; i < n; i++) { still[i] = gaps.Contains(i); rest[i] = still[i] ? 20 : icon; } double total = rest.Sum() + (n - 1) * sp, end = start + total; var size = new double[n];
-            (double l, double r, double f) At(double m) { double a = DockWave.Lay(rest, still, sp, start, m, reach, grow, before, before > 100 ? 466 : 620, size, out var f); return (a, a + size.Sum() + (n - 1) * sp, f); }
-            var far = At(-9999); var near = At(99999); var mid = At((start + end) / 2); var tenth = At(start + 30); var edge = At(start); Log($"mouse over the first icon at rest: {tenth.l:0}..{tenth.r:0}"); Log($"{name}: at rest {start:0}..{end:0}; mouse left {far.l:0}..{far.r:0}, middle {mid.l:0}..{mid.r:0}, right {near.l:0}..{near.r:0}");
-            if (before > 100) { Want(Math.Abs(far.r - end) < 1 && far.l < start - 60, "mouse at the left end: the right end stands still"); Want(Math.Abs(near.l - start) < 1 && near.r > end + 60, "mouse at the right end: the left end stands still"); Want(Math.Abs(start - mid.l - (mid.r - end)) < 60, "middle: both alike"); Want(tenth.r - end < 0.06 * (start - tenth.l) + Math.Max(0, 482 - before), "mouse over the first icon: the right end hardly moves"); Want(edge.r - end < 1 + Math.Max(0, 482 - before), $"mouse at the resting left edge: the right end moves by {edge.r - end:0.0}"); }
-            else Want(far.l >= -0.01 || before > 0, "the near end does not leave the screen");
-            double low = 9999, jl = 0, jr = 0, jf = 0, off = 0; var last = At(far.l); for (double m = far.l; m <= near.r; m += 0.5) { var x = At(m); low = Math.Min(low, x.l); jl = Math.Max(jl, Math.Abs(x.l - last.l)); jr = Math.Max(jr, Math.Abs(x.r - last.r)); jf = Math.Max(jf, Math.Abs(x.f - last.f)); last = x; double p = x.l; for (int i = 0; i < n; i++) { double w = size[i] + (i < n - 1 ? sp : 0); if (m >= p && m < p + w && !still[i] && size.Max() - size[i] is var d) off = Math.Max(off, d); p += w; } }
-            Want(low > start - before - 6, $"stays on the screen (first icon at {low:0} at the least)");
-            Want(jl < 2.5 && jr < 2.5 && jf < 2.5, $"half a point of the mouse moves the left end by at most {jl:0.00}, the right one {jr:0.00}, the wave {jf:0.00}"); Want(off < 12, $"the icon under the mouse is the largest (at most {off:0.0} short of it)");
+            int n = 25; double icon = 65, grow = 2, reach = 3.1 * (icon + sp), start = 512; var rest = new double[n]; for (int i = 0; i < n; i++) rest[i] = gaps.Contains(i) ? 27 : icon; double end = start + rest.Sum() + (n - 1) * sp; double[] at = new double[n], size = new double[n];
+            double lost = 0, farL = 0, farR = 0, jump = 0, big = 0; double? l0 = null, r0 = null, pl = null, pr = null;
+            for (double m = start; m <= end; m += 0.5)
+            {
+                double r = DockWave.Lay(rest, sp, start, m, reach, grow, at, size), p = start;
+                for (int i = 0; i < n; i++) { if (m >= p && m < p + rest[i]) { lost = Math.Max(lost, Math.Max(at[i] - m, m - at[i] - size[i])); if (!gaps.Contains(i)) big = Math.Max(big, size.Max() - size[i]); } p += rest[i] + sp; }
+                if (m > start + reach) { l0 ??= at[0]; farL = Math.Max(farL, Math.Abs(at[0] - l0.Value)); } if (m < end - reach) { r0 ??= r; farR = Math.Max(farR, Math.Abs(r - r0.Value)); }
+                if (pl != null) jump = Math.Max(jump, Math.Max(Math.Abs(at[0] - pl.Value), Math.Abs(r - pr.Value))); pl = at[0]; pr = r;
+            }
+            DockWave.Lay(rest, sp, start, start + 2.5 * icon, reach, grow, at, size); Log($"{name}: at rest {start:0}..{end:0}, ends out to {l0:0} and {r0:0}, largest icon {size.Max():0}");
+            Want(lost <= 0.01, $"the icon pointed at stays under the mouse ({lost:0.00})"); Want(farL < 0.01 && farR < 0.01, $"the far end stands still while the mouse moves ({farL:0.00}, {farR:0.00})"); Want(jump < 1.6, $"half a point of the mouse moves an end by at most {jump:0.00}"); Want(big < 12, $"the icon under the mouse is the largest ({big:0.0})");
+            double e0 = DockWave.Lay(rest, sp, start, start + 300, reach, 0, at, size); Want(Math.Abs(e0 - end) < 0.01 && Math.Abs(at[0] - start) < 0.01, "without the mouse: at rest");
         }
         return Task.CompletedTask;
     }

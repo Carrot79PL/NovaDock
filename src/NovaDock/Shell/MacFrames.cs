@@ -108,9 +108,12 @@ sealed class MacFrames : IDisposable
         bool ours = string.Equals(System.IO.Path.GetFileName(path), "NovaDock.exe", StringComparison.OrdinalIgnoreCase); return procs[pid] = (game || ours, high, ours);
     }
 
+    /// <summary>A window of Explorer that was invisible until now stays with Windows: it gets its frame.</summary>
+    public void Again(IntPtr h) => ui?.Post(_ => { if (skins.TryGetValue(h, out var s)) s.Update(h == front); else Meet(h, 0); }, null);
+
     async void Meet(IntPtr h, int wait)
     {
-        if (skins.ContainsKey(h) || !Candidate(h)) return; var a = About(h); if (ShellTest.On) { SN.GetWindowThreadProcessId(h, out int pid); if (!TestPids.Contains(pid)) return; } else if (a.skip && !(a.ours && Asks(h))) return;
+        if (skins.ContainsKey(h) || !Candidate(h) || ExplorerTakeover.Holds(h)) return; var a = About(h); if (ShellTest.On) { SN.GetWindowThreadProcessId(h, out int pid); if (!TestPids.Contains(pid)) return; } else if (a.skip && !(a.ours && Asks(h))) return;
         var s = skins[h] = new Skin(h, a.high);
         foreach (int ms in new[] { wait, 350, 1200 })   // a new window first finishes its opening animation; slow programs build their title bar late
         {
@@ -289,7 +292,7 @@ sealed class MacFrames : IDisposable
 
         public void Update(bool act)
         {
-            if (rising) return; if (SN.IsIconic(H) || !SN.IsWindowVisible(H) || Cloaked(H) || SN.GetProp(H, Genie.Ghost) != IntPtr.Zero) { Hide(); return; }
+            if (rising) return; if (SN.IsIconic(H) || !SN.IsWindowVisible(H) || Cloaked(H) || ExplorerTakeover.Holds(H) || SN.GetProp(H, Genie.Ghost) != IntPtr.Zero) { Hide(); return; }
             var f = Frame(H); bool zoom = SN.IsZoomed(H);
             if (kind is Kind.Std or Kind.Plain)
             {

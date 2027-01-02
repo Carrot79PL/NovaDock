@@ -104,7 +104,7 @@ public class ShellApp
         else { glass?.Dispose(); glass = null; }
         TerminalLook.Sync(Cfg.TerminalLook); MacFrames.Alpha = Cfg.GlassApps ? (byte)Math.Clamp(Cfg.GlassAppsOpacity * 2.55, 150, 250) : (byte)0;
         MacFrames.Motion = Cfg.Motion; if (Cfg.Frames) frames ??= new MacFrames(); else { frames?.Dispose(); frames = null; }
-        if (Cfg.FilesReplace) takeover ??= new ExplorerTakeover(Dir); else { takeover?.Dispose(); takeover = null; }
+        if (Cfg.FilesReplace) takeover ??= new ExplorerTakeover(Dir) { Freed = h => frames?.Again(h) }; else { takeover?.Dispose(); takeover = null; }
     }
 
     // ---------- the desktop must still be there after hours of a game ----------
@@ -260,7 +260,11 @@ static class NativeIcons
 sealed class ExplorerGlass : IDisposable
 {
     /// <summary>After the process was killed: give every Explorer window its full opacity back.</summary>
-    public static void RestoreAll() => SN.EnumWindows((h, _) => { if (Is(h) && (SN.GetWindowLong(h, SN.GWL_EXSTYLE) & SN.WS_EX_LAYERED) != 0) Clear(h); return true; }, IntPtr.Zero);
+    public static void RestoreAll() { ExplorerTakeover.Free(); SN.EnumWindows((h, _) => { if (Is(h) && (SN.GetWindowLong(h, SN.GWL_EXSTYLE) & SN.WS_EX_LAYERED) != 0) Clear(h); return true; }, IntPtr.Zero); }
+    static ExplorerGlass now;
+    /// <summary>The window is being looked at and is invisible: no pane under it; and the other way round, it stays with Explorer.</summary>
+    public static void Drop(IntPtr h) { if (now != null && now.panes.Remove(h, out var g)) g.Dispose(); }
+    public static void Again(IntPtr h) { if (now != null && Is(h)) now.Add(h); }
     static void Clear(IntPtr h)
     {
         SN.SetLayeredWindowAttributes(h, 0, 255, 2);
@@ -271,7 +275,7 @@ sealed class ExplorerGlass : IDisposable
 
     public ExplorerGlass()
     {
-        cb = OnEvent;
+        now = this; cb = OnEvent;
         foreach (var (a, b) in new (uint, uint)[] { (0x0003, 0x0003), (0x000A, 0x000B), (0x0016, 0x0017), (0x8001, 0x8003), (0x8004, 0x8004), (0x800B, 0x800B) })
             hooks.Add(SN.SetWinEventHook(a, b, IntPtr.Zero, cb, 0, 0, 2)); // OUTOFCONTEXT | SKIPOWNPROCESS
         SN.EnumWindows((h, _) => { if (Is(h)) Add(h); return true; }, IntPtr.Zero);
@@ -282,7 +286,7 @@ sealed class ExplorerGlass : IDisposable
 
     void Add(IntPtr h)
     {
-        if (panes.ContainsKey(h)) { Follow(h); return; }
+        if (ExplorerTakeover.Holds(h)) return; if (panes.ContainsKey(h)) { Follow(h); return; }
         SN.SetWindowLong(h, SN.GWL_EXSTYLE, SN.GetWindowLong(h, SN.GWL_EXSTYLE) | SN.WS_EX_LAYERED);
         SN.SetLayeredWindowAttributes(h, 0, alpha, 2);
         var g = new GlassBackdrop { Topmost = false, Below = h, SystemCorners = true, Title = "NovaDock – szkło" };
@@ -311,7 +315,7 @@ sealed class ExplorerGlass : IDisposable
 
     public void Dispose()
     {
-        Alpha = 255; foreach (var k in hooks) SN.UnhookWinEvent(k); hooks.Clear();
+        if (now == this) now = null; Alpha = 255; foreach (var k in hooks) SN.UnhookWinEvent(k); hooks.Clear();
         foreach (var (h, g) in panes)
         {
             g.Dispose();

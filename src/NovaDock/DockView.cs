@@ -42,7 +42,7 @@ public class DockView : FrameworkElement
     bool externalDrag; Slot iconTarget;
     int insertIndex = -1;
     public Slot HoverSlot;
-    Rect bar; double barA0, barA1, focusA, restA0, restA1;
+    Rect bar; double barA0, barA1;
     double unit;
 
     Brush bgBrush, labelBg, labelFg; Pen bgPen; Typeface tf;
@@ -265,15 +265,9 @@ public class DockView : FrameworkElement
         for (int i = 0; i < n; i++) { bw[i] = BaseW(list[i]); totalBase += bw[i]; }
         double baseStart = BaseStart(totalBase);
         double maxScale = Math.Max(1, Cfg.ZoomSize / s), r = Math.Max(0.5, Cfg.ZoomRange) * unit;
-        var w = new double[n]; var still = new bool[n]; for (int i = 0; i < n; i++) still[i] = IsGap(list[i]); // separators and spacers do not magnify
-        double a = DockWave.Lay(bw, still, sp, baseStart, smoothA, r, s * (maxScale - 1) * strength, baseStart - pad - 4, L - baseStart - totalBase - pad - 4, w, out focusA); if (strength <= 0) a = baseStart; restA0 = baseStart; restA1 = baseStart + totalBase;
-        double first = a, last = a;
+        var w = new double[n]; var at = new double[n]; double first = baseStart, last = DockWave.Lay(bw, sp, baseStart, smoothA, r, (maxScale - 1) * strength, at, w); if (n > 0) first = at[0];
         for (int i = 0; i < n; i++)
-        {
-            if (list[i] != null) { var sl = list[i]; sl.A = a; sl.Len = w[i]; sl.Rect = IsGap(sl) ? Map(a, m + pad, w[i], s) : Map(a, m + pad, w[i], w[i]); }
-            a += w[i] + (i < n - 1 ? sp : 0);
-            last = a;
-        }
+            if (list[i] != null) { var sl = list[i]; sl.A = at[i]; sl.Len = w[i]; sl.Rect = IsGap(sl) ? Map(at[i], m + pad, w[i], s) : Map(at[i], m + pad, w[i], w[i]); }
         if (n == 0) { double half = Horizontal ? 130 : s; first = L / 2 - half; last = L / 2 + half; }
         barA0 = first - pad; barA1 = last + pad;
         bar = Map(barA0, m, barA1 - barA0, s + 2 * pad);
@@ -495,7 +489,6 @@ public class DockView : FrameworkElement
 
     int ComputeInsert(double a)
     {
-        if (strength > 0 && Math.Abs(a - smoothA) < 400) a = Math.Clamp(a + focusA - smoothA, restA0 - 1, restA1 + 1); // the wave has moved the icons under the mouse
         var vis = Slots.Where(x => !(dragging && x == pressSlot)).ToList();
         double sp = Cfg.Spacing, total = vis.Sum(BaseW) + Cfg.IconSize + sp * vis.Count;
         double bp = BaseStart(total);

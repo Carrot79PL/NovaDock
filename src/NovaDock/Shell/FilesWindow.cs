@@ -43,7 +43,7 @@ static class FilesApp
     /// <summary>Stay ready without a window for as long as the given process runs.</summary>
     static bool Stay(string parent)
     {
-        try { var p = Process.GetProcessById(int.Parse(parent)); p.EnableRaisingEvents = true; p.Exited += (_, _) => Application.Current?.Dispatcher.BeginInvoke(Leave); Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; return true; } catch { return false; }
+        try { var p = Process.GetProcessById(int.Parse(parent)); p.EnableRaisingEvents = true; p.Exited += (_, _) => { ExplorerTakeover.Free(); Application.Current?.Dispatcher.BeginInvoke(Leave); }; Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown; return true; } catch { return false; }
     }
     /// <summary>Ends with the last window, never under it; a copy still running finishes first (its thread keeps the process).</summary>
     static void Leave() { var a = Application.Current; if (a.Windows.OfType<FilesWindow>().Any()) a.ShutdownMode = ShutdownMode.OnLastWindowClose; else a.Shutdown(); }
