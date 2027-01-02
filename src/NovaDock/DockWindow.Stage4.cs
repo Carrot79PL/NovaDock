@@ -164,7 +164,7 @@ public partial class DockWindow
     {
         switch (s.Item.Widget)
         {
-            case "Start": StartMenu(); return true;
+            case "Start": StartMenu(s); return true;
             case "Clock": Shell("ms-clock:"); return true;
             case "Battery": ShowPopup(BatteryPanel(), s, null); return true;
             case "Cpu" or "Ram": Shell("taskmgr.exe"); return true;

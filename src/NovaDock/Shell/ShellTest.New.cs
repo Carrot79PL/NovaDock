@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace NovaDock;
@@ -141,6 +142,30 @@ static partial class ShellTest
             IntPtr H(DependencyObject o) => ((System.Windows.Interop.HwndSource)PresentationSource.FromDependencyObject(o)).Handle; var menu = H(cm); bool under = DockWindow.TestUnder(menu) && DockWindow.TestUnder(H((MenuItem)sub.Items[0])); DockWindow.TestMove(menu, -2); await Task.Delay(200); bool plain = DockWindow.TestUnder(menu); foreach (var x in Application.Current.Windows.OfType<GlassBackdrop>().ToList()) DockWindow.TestMove(x.Handle, -1); await Task.Delay(200); bool raised = DockWindow.TestUnder(menu); DockWindow.TestMove(menu, -1); await Task.Delay(200); Want(under && plain && raised && DockWindow.TestUnder(menu), $"glass directly under the menu: {under}, menu not topmost {plain}, glass pushed up {raised}, topmost again {DockWindow.TestUnder(menu)}");
             sub.IsSubmenuOpen = false; await Task.Delay(300); int one = Panes(); sub.IsSubmenuOpen = true; await Task.Delay(400); int again = Panes(); cm.IsOpen = false; await Task.Delay(400); Want(open == 2 && one == 1 && again == 2 && Panes() == 0, $"panes of glass: with submenu {open}, without {one}, again {again}, closed {Panes()}");
         }
+        back.Close();
+    }
+    /// <summary>The Start menu: out of its icon and back, search, keys. Pictures of the way in start-way.png.</summary>
+    static async Task StartMenu()
+    {
+        StartPanel.Stay = true; double k = SN.Dpi; var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; var icon = new Rect(b.Left + 1500, b.Bottom - 120, 74, 74); Rect at = icon; var zone = new System.Drawing.Rectangle(b.Left + 900, b.Bottom - 1250, 1400, 1250);
+        var back = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Left = zone.X / k, Top = zone.Y / k, Width = zone.Width / k, Height = zone.Height / k }; var dr = new DrawingGroup(); using (var dc = dr.Open()) for (int i = 0; i < 24; i++) dc.DrawRectangle(new SolidColorBrush(i % 3 == 0 ? Colors.Teal : i % 3 == 1 ? Colors.Goldenrod : Colors.White), null, new Rect(i * 40, 0, 40, 860)); back.Background = new DrawingBrush(dr) { Stretch = Stretch.Fill }; back.Show();
+        StartApps.Refresh(); var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < 15000 && (StartApps.All.Count == 0 || StartApps.All.Any(a => a.Img == null))) await Task.Delay(50); Want(StartApps.All.Count > 20 && StartApps.All.All(a => a.Img != null), $"{StartApps.All.Count} programs with icons in {w.ElapsedMilliseconds} ms"); Want(!StartApps.All.Any(a => a.Name.StartsWith("Uninstall") || a.Id.StartsWith("http")), "no uninstallers and no pages");
+        System.Drawing.Bitmap Shot() { var p = new System.Drawing.Bitmap(zone.Width, zone.Height); using var g = System.Drawing.Graphics.FromImage(p); g.CopyFromScreen(zone.X, zone.Y, 0, 0, p.Size); return p; }
+        int Panes() => Application.Current.Windows.OfType<GlassBackdrop>().Count(x => x.IsVisible); string Pace(List<double> d) { var t = d; d = t.Skip(2).ToList(); return d.Count == 0 ? "-" : $"{t.Count} pictures, mean {d.Average():0.0} ms, longest {d.Max():0.0} ms"; }
+        foreach (bool dark in new[] { true, false })
+        {
+            string n = dark ? "dark" : "light"; StartPanel New() => new(DockConfig.LiquidGlass(dark), () => at, "Bottom", k, IntPtr.Zero, true); w.Restart(); var p = New(); p.Show(); double born = w.Elapsed.TotalMilliseconds; await Task.Delay(900); Log($"{n}: made in {born:0} ms; way out: {Pace(p.Beats)}"); Want(p.Settled && Panes() == 1, "open, one pane of glass");
+            using (var s = Shot()) s.Save(Path.Combine(dir, $"start-{n}.png")); p.TestType("nota"); await Task.Delay(300); Want(p.TestShown.Length > 0 && p.TestChosen == p.TestShown[0] && StartApps.Plain(p.TestShown[0]).Contains("nota"), $"search nota: {p.TestShown.Length} found, first chosen"); using (var s = Shot()) s.Save(Path.Combine(dir, $"start-{n}-search.png"));
+            p.TestType("qqxxzz"); await Task.Delay(100); Want(p.TestShown.Length == 0 && p.TestChosen == null, "nothing found"); p.TestKey(Key.Escape); await Task.Delay(100); Want(p.TestShown.Length == StartApps.All.Count && p.IsVisible, "Esc empties the search first"); p.TestKey(Key.Down); p.TestKey(Key.Down); Want(p.TestChosen == StartApps.All[6].Name, "down, down: second row"); p.Beats.Clear(); bool gone = false; p.Closed += (_, _) => gone = true; p.TestKey(Key.Escape); await Task.Delay(600); Want(gone && Panes() == 0, "Esc: back in the icon, nothing left"); Log($"{n}: way back: {Pace(p.Beats)}");
+        }
+        // the way itself: pictures taken on another thread while it moves
+        var film = new List<(double t, System.Drawing.Bitmap b)>(); bool on = true; var clock = Stopwatch.StartNew(); var shooter = Task.Run(() => { while (on) { double t = clock.Elapsed.TotalMilliseconds; var x = Shot(); lock (film) film.Add((t, x)); } });
+        var q = new StartPanel(DockConfig.LiquidGlass(true), () => at, "Bottom", k, IntPtr.Zero, true); q.Show(); await Task.Delay(700); double turn = clock.Elapsed.TotalMilliseconds; q.Back(); await Task.Delay(500); on = false; await shooter;
+        var pick = film.Where((_, i) => i % Math.Max(1, film.Count / 24) == 0).Take(28).ToList(); int cw = zone.Width / 4, ch = zone.Height / 4; using (var sheet = new System.Drawing.Bitmap(cw * 7, ch * 4)) { using (var g = System.Drawing.Graphics.FromImage(sheet)) for (int i = 0; i < pick.Count; i++) { g.DrawImage(pick[i].b, i % 7 * cw, i / 7 * ch, cw, ch); g.DrawString($"{pick[i].t:0}{(pick[i].t > turn ? " back" : "")}", new System.Drawing.Font("Segoe UI", 20), System.Drawing.Brushes.Black, i % 7 * cw, i / 7 * ch); } sheet.Save(Path.Combine(dir, "start-way.png")); } foreach (var f in film) f.b.Dispose();
+        // closed in the middle of opening
+        var r = new StartPanel(DockConfig.LiquidGlass(true), () => at, "Bottom", k, IntPtr.Zero, true); bool over = false; r.Closed += (_, _) => over = true; r.Show(); await Task.Delay(110); r.Back(); await Task.Delay(500); Want(over && Panes() == 0, "sent back halfway: gone");
+        // the other edges, and no movement
+        foreach (var (edge, place) in new[] { ("Top", new Rect(b.Left + 1500, b.Top + 40, 74, 74)), ("Left", new Rect(b.Left + 30, b.Top + 900, 74, 74)), ("Right", new Rect(b.Right - 110, b.Top + 900, 74, 74)) }) { at = place; var e = new StartPanel(DockConfig.LiquidGlass(true), () => at, edge, k, IntPtr.Zero, false); e.Show(); await Task.Delay(250); var g = e.TestPlace; var o = new Rect(place.X / k, place.Y / k, place.Width / k, place.Height / k); Want(!g.IntersectsWith(o) && g.Left >= b.Left / k && g.Right <= b.Right / k && g.Top >= b.Top / k && g.Bottom <= b.Bottom / k && Panes() == 1, $"edge {edge}: {g.X:0},{g.Y:0} {g.Width:0}x{g.Height:0}"); e.Back(); await Task.Delay(200); Want(Panes() == 0, "gone"); }
         back.Close();
     }
 }

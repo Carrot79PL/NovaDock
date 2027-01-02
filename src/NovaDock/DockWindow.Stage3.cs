@@ -99,7 +99,7 @@ public partial class DockWindow
     void TryShowPreview()
     {
         var s = hoverSlot;
-        if (s == null || !Cfg.WindowPreviews || stackWin != null || menuOpen) return;
+        if (s == null || !Cfg.WindowPreviews || stackWin != null || startWin != null || menuOpen) return;
         var path = IconLoader.Expand(s.Item.Path);
         if (!s.Temp && KeyOf(s.Item) == null) return;
         var wins = WindowsOf(s).Select(w => new Win.AppWin(w.Handle, w.Title)).ToList();
@@ -135,7 +135,7 @@ public partial class DockWindow
         bool want = false;
         if (Cfg.AutoHide is "Always" or "Smart")
         {
-            bool busy = view.IsHovering || previewWin != null || stackWin != null || menuOpen || settingsWin != null;
+            bool busy = view.IsHovering || previewWin != null || stackWin != null || startWin != null || menuOpen || settingsWin != null;
             if (busy) lastBusy = DateTime.Now;
             else { bool over = Cfg.AutoHide == "Always" || OverlapsForeground(); if (!over) overAt = DateTime.MaxValue; else if (overAt == DateTime.MaxValue) overAt = DateTime.Now; want = over && (wantHidden || (DateTime.Now - lastBusy).TotalMilliseconds >= Cfg.HideDelayMs && (DateTime.Now - overAt).TotalMilliseconds >= Cfg.HideDelayMs); } // the delay counts from the last touch and from the moment a window came over it
         }

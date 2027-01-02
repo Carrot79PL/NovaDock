@@ -102,6 +102,17 @@ public partial class DockWindow
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, int f, IntPtr e);
-    static void StartMenu() { keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
+    StartPanel startWin;
+    /// <summary>Our own menu, out of the icon; a second click sends it back. Should it ever fail, the menu of Windows opens instead.</summary>
+    void StartMenu(Slot s)
+    {
+        if (startWin != null) { startWin.Back(); return; }
+        try
+        {
+            stackWin?.Close(); ClosePreview(); double k = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; Rect seen = view.ScreenRect(s);
+            var w = startWin = new StartPanel(Cfg, () => view.Slots.Contains(s) ? seen = view.ScreenRect(s) : seen, Cfg.Edge, k, Me, Motion); w.Closed += (_, _) => { if (startWin == w) startWin = null; }; w.Show(); w.Activate();
+        }
+        catch { var w = startWin; startWin = null; try { w?.Close(); } catch { } keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
+    }
     public bool HasStart { get => Cfg.Items.Any(i => i.Widget == "Start"); set { if (value == HasStart) return; if (value) Cfg.Items.Insert(0, new DockItem { Label = "Start", Widget = "Start" }); else Cfg.Items.RemoveAll(i => i.Widget == "Start"); BuildSlots(); Changed(); } }
 }
