@@ -45,17 +45,17 @@ public partial class DockWindow
                 break;
             case "Glass" when Cfg.GlassBlur:
                 // real glass like the dock: blurred desktop + tint + sheen (blur applied to the popup window when it opens)
-                bool dk = Lum(c1) < 0.5 && c1.A > 60;
+                bool clear = Cfg.LookDark && Lum(c1) < 0.5 && c1.A <= 60, dk = clear || Lum(c1) < 0.5 && c1.A > 60; // the dark Liquid Glass has hardly any tint of its own: its menu needs more, for white text over a white window
                 basis = dk ? Color.FromRgb(0x26, 0x26, 0x2A) : Color.FromRgb(0xF2, 0xF2, 0xF5);
                 var gl = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-                gl.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(dk ? 150 : 170), basis.R, basis.G, basis.B), 0));
-                gl.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(dk ? 135 : 150), basis.R, basis.G, basis.B), 1));
+                gl.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(clear ? 205 : dk ? 150 : 170), basis.R, basis.G, basis.B), 0));
+                gl.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(clear ? 195 : dk ? 135 : 150), basis.R, basis.G, basis.B), 1));
                 bg = gl;
                 glassMenu = true;
                 break;
             case "Glass" or "None":
                 // frosted version of the glass tint: same light/dark character as the dock, readable over anything
-                bool darkGlass = Lum(c1) < 0.5 && c1.A > 60;
+                bool darkGlass = Lum(c1) < 0.5 && (c1.A > 60 || Cfg.LookDark);
                 basis = darkGlass ? Color.FromRgb(0x2A, 0x2A, 0x2E) : Color.FromRgb(0xF4, 0xF4, 0xF7);
                 var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
                 g.GradientStops.Add(new GradientStop(Color.FromArgb(253, (byte)Math.Min(255, basis.R + 8), (byte)Math.Min(255, basis.G + 8), (byte)Math.Min(255, basis.B + 8)), 0));
