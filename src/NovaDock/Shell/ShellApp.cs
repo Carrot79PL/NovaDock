@@ -41,9 +41,9 @@ public class ShellApp
         if (!args.Contains("--gpu")) RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; // windows that always live: with the graphics card, WPF could end in a loop of making its device anew after a game, drawing nothing
         var me = new ShellApp(dir, args);
         app.Startup += (_, _) => me.Start();
-        app.Exit += (_, _) => { me.MenuBar?.Close(); WinTaskbar.Restore(dir); me.Desktop?.Restore(); me.glass?.Dispose(); me.takeover?.Dispose(); me.frames?.Dispose(); };
-        app.SessionEnding += (_, _) => { me.Desktop?.Restore(); WinTaskbar.Restore(dir); };
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { NativeIcons.Restore(dir); WinTaskbar.Restore(dir); };
+        app.Exit += (_, _) => { me.MenuBar?.Close(); WinToasts.Restore(); WinTaskbar.Restore(dir); me.Desktop?.Restore(); me.glass?.Dispose(); me.takeover?.Dispose(); me.frames?.Dispose(); };
+        app.SessionEnding += (_, _) => { IconShow.Ending(me.Cfg, () => me.Desktop?.Away != false); me.Desktop?.Restore(); WinTaskbar.Restore(dir); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { WinToasts.Restore(); NativeIcons.Restore(dir); WinTaskbar.Restore(dir); };
         app.Run();
         NativeIcons.Restore(dir); WinTaskbar.Restore(dir);
         return 0;
@@ -63,6 +63,7 @@ public class ShellApp
         if (int.TryParse(Arg(args, "--parent"), out int pid))
             try
             {
+                IconShow.Seed = pid;
                 var p = Process.GetProcessById(pid); p.EnableRaisingEvents = true;
                 p.Exited += (_, _) => Application.Current.Dispatcher.BeginInvoke(() => Application.Current.Shutdown()); // never outlive the dock
             }
@@ -87,8 +88,8 @@ public class ShellApp
     void Sync()
     {
         if (!Cfg.NeedsShell && !args.Contains("--test")) { Application.Current.Shutdown(); return; }
-        if (Cfg.Island && Island == null) { Island = new Island(this); if (!Island.Waiting) { Island.Opacity = 0; Island.Show(); Island.Opacity = 1; } }
-        else if (!Cfg.Island && Island != null) { Island.Close(); Island = null; }
+        if (Cfg.Island && Island == null) { Island = new Island(this); WinToasts.Start(); if (!Island.Waiting) { Island.Opacity = 0; Island.Show(); Island.Opacity = 1; } }
+        else if (!Cfg.Island && Island != null) { WinToasts.Shown = null; Island.Close(); Island = null; }
         else Island?.Place();
 
         if (Cfg.MenuBar != (MenuBar != null)) { if (Cfg.MenuBar) { MenuBar = new MenuBar(this); MenuBar.Show(); } else { MenuBar.Close(); MenuBar = null; } } else MenuBar?.Place();
@@ -177,7 +178,7 @@ static class ShellHost
 {
     static Process child; static string dir; static ShellConfig cfg; static readonly Queue<DateTime> crashes = new(); static DispatcherTimer save;
     public static ShellConfig Cfg => cfg ??= ShellConfig.Load(dir ??= ShellConfig.DefaultDir);
-    public static string Dir => dir;
+    public static string Dir => dir; public static void Use(string d) { if (dir == null) dir = d; }
 
     public static void Start(string configDir)
     {
@@ -212,7 +213,7 @@ static class ShellHost
         p.EnableRaisingEvents = true;
         p.Exited += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() =>
         {
-            NativeIcons.Restore(dir); if (stopping || !cfg.HideTaskbar || p.ExitCode == 0) WinTaskbar.Restore(dir);
+            WinToasts.Restore(); NativeIcons.Restore(dir); if (stopping || !cfg.HideTaskbar || p.ExitCode == 0) WinTaskbar.Restore(dir);
             if (p != child || stopping || !cfg.NeedsShell) return;
             crashes.Enqueue(DateTime.Now); while (crashes.Count > 0 && DateTime.Now - crashes.Peek() > TimeSpan.FromMinutes(5)) crashes.Dequeue();
             if (crashes.Count <= 3) Ensure(); else WinTaskbar.Restore(dir);  // give up after the third crash in five minutes: ordinary Windows is better than a loop

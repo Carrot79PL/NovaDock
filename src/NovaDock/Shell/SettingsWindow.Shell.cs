@@ -48,9 +48,15 @@ public partial class SettingsWindow
         Sw(p, "Animowany pulpit NovaDock zamiast ikon Windows", () => Sh.Desktop, v => Sh.Desktop = v);
         Sw(p, "Układaj ikony w stosy według rodzaju", () => Sh.DeskStacks, v => Sh.DeskStacks = v);
         Sw(p, "Fala pod kursorem", () => Sh.DeskWave, v => Sh.DeskWave = v);
-        Sw(p, "Animacja wejścia po uruchomieniu", () => Sh.DeskEntrance, v => Sh.DeskEntrance = v);
         Sl(p, "Wielkość ikon", 40, 128, () => Sh.DeskIcon, v => Sh.DeskIcon = v, " px", 4);
         Foot("Pokazuje te same pliki co pulpit Windows. Układ ikon zapamiętuje osobno, więc po wyłączeniu wraca dokładnie poprzedni pulpit.");
+
+        Header(p, "Animacje ikon");
+        System.Windows.Threading.DispatcherTimer show = new() { Interval = TimeSpan.FromMilliseconds(900) }; show.Tick += (_, _) => { show.Stop(); IconShow.Tell(IconShow.Preview); };
+        void Pick(string t, IconMove[] from, Func<string> g, Action<string> s) => Combo(p, t, IconMove.Choice(from), g, v => { s(v); ShellHost.Changed(); show.Stop(); show.Start(); });
+        Pick("Odkrywanie ikon przy starcie", IconMove.In, () => Sh.IconsIn, v => Sh.IconsIn = v); Pick("Zakrywanie ikon przy zamykaniu", IconMove.Out, () => Sh.IconsOut, v => Sh.IconsOut = v);
+        var demo = new Button { Content = "Pokaż na pulpicie i w doku", HorizontalAlignment = HorizontalAlignment.Left }; demo.Click += (_, _) => IconShow.Tell(IconShow.Preview); Add(demo);
+        Foot("Po wybraniu animacja od razu pokazuje się na pulpicie i w doku. Zakrywanie działa przy zamykaniu NovaDock oraz przy wyłączaniu, ponownym uruchamianiu i wylogowaniu.");
 
         Header(p, "Pliki – Nova Files");
         Sw(p, "Używaj zamiast Eksploratora Windows (Win+E i wszystkie foldery)", () => Sh.FilesReplace, v => Sh.FilesReplace = v);

@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace NovaDock;
 
@@ -12,6 +14,36 @@ static partial class ShellTest
     static List<(IntPtr h, string text)> Mine() { var r = new List<(IntPtr, string)>(); EnumWindows((h, _) => { GetWindowThreadProcessId(h, out int p); if (p == Environment.ProcessId && SN.IsWindowVisible(h)) { var b = new System.Text.StringBuilder(200); GetWindowText(h, b, 200); r.Add((h, b.ToString())); } return true; }, IntPtr.Zero); return r; }
     static void Film(IntPtr h, string n) { SN.DwmGetWindowAttribute(h, 9, out var r, 16); using var b = new Bitmap(r.R - r.L + 40, r.B - r.T + 40); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.L - 20, r.T - 20, 0, 0, b.Size); b.Save(Path.Combine(dir, n)); Log("saved " + n); }
     static string Sum(string f) { using var s = File.OpenRead(f); return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s)); }
+
+    /// <summary>Questions of Windows that one of our processes shows get our title bar as well. Files made here, nothing else.</summary>
+    static async Task OwnFrames()
+    {
+        var root = Path.Combine(dir, "own-files"); if (Directory.Exists(root)) Directory.Delete(root, true); string a = Path.Combine(root, "a"), b = Path.Combine(root, "b"); Directory.CreateDirectory(a); Directory.CreateDirectory(b); foreach (var d in new[] { a, b }) File.WriteAllText(Path.Combine(d, "raport.txt"), d); MacFrames.TestPids.Add(Environment.ProcessId); var fr = new MacFrames();
+        async Task See(string what, Task job) { for (int i = 0; i < 60 && Mine().All(x => !Box(x.h)); i++) await Task.Delay(50); await Task.Delay(1500); var h = Mine().FirstOrDefault(x => Box(x.h)).h; Want(h != IntPtr.Zero && SN.GetProp(h, "NovaDock.Frame") != IntPtr.Zero, $"{what}: our title bar ({fr.TestKind(h)})"); if (h != IntPtr.Zero) { Film(h, $"own-{what}.png"); PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); } await Task.WhenAny(job, Task.Delay(3000)); await Task.Delay(300); }
+        static bool Box(IntPtr h) { var s = new System.Text.StringBuilder(64); GetClassNameW(h, s, 64); return s.ToString() is "#32770" or "OperationStatusWindow"; }
+        try
+        {
+            await See("replace", FileOps.Copy(IntPtr.Zero, new[] { Path.Combine(a, "raport.txt") }, b));
+            var t = new Thread(() => { try { new Microsoft.Win32.OpenFileDialog { InitialDirectory = a, Title = "Wybierz plik" }.ShowDialog(); } catch { } }); t.SetApartmentState(ApartmentState.STA); t.Start(); await See("open", Task.Run(() => t.Join(4000)));
+            var m = new Thread(() => System.Windows.MessageBox.Show("Komunikat Windows z naszego procesu", "Próba", MessageBoxButton.YesNoCancel)); m.SetApartmentState(ApartmentState.STA); m.Start(); await See("message", Task.Run(() => m.Join(4000)));
+        }
+        finally { fr.Dispose(); await Task.Delay(300); try { Directory.Delete(root, true); } catch { } }
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder b, int n);
+
+    /// <summary>Our questions. The bin is a made-up one: nothing of the real bin is read or emptied here.</summary>
+    static async Task Asks()
+    {
+        int emptied = 0; SysStats.FakeBin = (10, () => emptied++); async Task<Question> Up() { for (int i = 0; i < 40 && Question.Shown == null; i++) await Task.Delay(50); await Task.Delay(500); return Question.Shown; }
+        var t = SysStats.EmptyRecycleBin(IntPtr.Zero); var q = await Up(); Film(new WindowInteropHelper(q).Handle, "ask-bin.png"); Log($"says: {q.Title} | {string.Join(", ", q.Says)}"); var twice = SysStats.EmptyRecycleBin(IntPtr.Zero); Want(twice.IsCompleted && Mine().Count(x => x.text == q.Title) == 1, "asked twice: one window"); q.Press(0); await t; Want(emptied == 0, "cancel: nothing emptied");
+        t = SysStats.EmptyRecycleBin(IntPtr.Zero); q = await Up(); q.Close(); await t; Want(emptied == 0, "closed without an answer: nothing emptied");
+        t = SysStats.EmptyRecycleBin(IntPtr.Zero); q = await Up(); q.Press(1); await t; Want(emptied == 1, "confirmed: emptied once"); SysStats.FakeBin = (0, () => emptied++); t = SysStats.EmptyRecycleBin(IntPtr.Zero); Want(t.IsCompleted && Question.Shown == null && emptied == 1, "empty bin: no question"); SysStats.FakeBin = null;
+        var w = new Window { Width = 700, Height = 420, Title = "owner", ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen }; w.Show(); var own = new WindowInteropHelper(w).Handle; MessageBoxResult r = MessageBoxResult.None; bool off = false;
+        _ = Dispatcher.CurrentDispatcher.BeginInvoke(async () => { var x = await Up(); off = !IsWindowEnabled(own); Film(new WindowInteropHelper(x).Handle, "ask-yes-no.png"); x.Press(1); }); r = MessageBox.Show(w, "Usunąć „Dok 2”?\nJego ustawienia zostaną zachowane w folderze kopii zapasowych.", "NovaDock", MessageBoxButton.YesNo, MessageBoxImage.Question); Want(r == MessageBoxResult.Yes && off && IsWindowEnabled(own), "yes/no waits for the answer, its window is held meanwhile and free afterwards"); w.Close();
+        _ = Dispatcher.CurrentDispatcher.BeginInvoke(async () => { var x = await Up(); x.Close(); }); Want(MessageBox.Show("Zamknąć?", "NovaDock", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.Cancel, "closing means cancel");
+        _ = Dispatcher.CurrentDispatcher.BeginInvoke(async () => { var x = await Up(); Film(new WindowInteropHelper(x).Handle, "ask-text.png"); x.Press(1); }); Want(InputDialog.Ask("Nazwa skrótu:", "Muzyka") == "Muzyka", "a line of text comes back"); _ = Dispatcher.CurrentDispatcher.BeginInvoke(async () => { var x = await Up(); x.Press(0); }); Want(InputDialog.Ask("Nazwa skrótu:", "Muzyka") == null, "given up: nothing");
+    }
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
 
     /// <summary>Does our window make copying slower than the window of Windows did?</summary>
     static async Task Pace()

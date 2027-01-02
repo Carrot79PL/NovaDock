@@ -19,7 +19,7 @@ public partial class DockWindow
     Slot hoverSlot;
     PreviewWindow previewWin;
     StackWindow stackWin;
-    public bool WantHidden => wantHidden;
+    public bool WantHidden => wantHidden || view?.BarAway == true;
 
     void InitStage3()
     {
@@ -211,6 +211,7 @@ public partial class DockWindow
     {
         if (msg == AbMsg && abRegistered && wParam.ToInt32() == 1) // ABN_POSCHANGED
             Dispatcher.BeginInvoke(() => { UpdateAppBar(); PositionWindow(); });
+        if (msg == (int)IconShow.Message) { int what = (int)wParam, seed = (int)lParam; Dispatcher.BeginInvoke(() => view.Shown(what, seed)); }
         if (msg == 0x0312) { OnHotkey(wParam.ToInt32() - 0xB000); handled = true; } // WM_HOTKEY
         return IntPtr.Zero;
     }

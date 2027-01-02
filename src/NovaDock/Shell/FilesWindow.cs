@@ -475,14 +475,15 @@ public partial class FilesWindow : Window
         e.Handled = true;
     }
     void NewFolder() { if (Cur.EndsWith(':')) return; try { var p = FileOps.Unique(Cur, "Nowy folder", ""); Directory.CreateDirectory(p); focusOn = p; renameNext = true; refresh.Stop(); refresh.Start(); } catch (Exception e) { status.Text = e.Message; } }
+    internal void TestName(string n) { if (all.FirstOrDefault(e => e.Name == n) is { } x) Rename(x); }
     void Rename(FileEntry x)
     {
         if (x.IsDrive || list.ItemContainerGenerator.ContainerFromItem(x) is not FrameworkElement c) return; var r = c.TransformToAncestor(root).TransformBounds(new Rect(c.RenderSize)); bool l = Cfg.FilesList;
-        var real = Path.GetFileName(x.Path); string ext = real != x.Name && !x.IsDir ? Path.GetExtension(real) : ""; bool done = false; var host = new Canvas();
-        var tb = new TextBox { Text = x.Name, Width = l ? Math.Max(200, r.Width - 420) : r.Width + 30, FontSize = 12.5, Padding = new Thickness(5, 3, 5, 3), TextWrapping = TextWrapping.Wrap, TextAlignment = l ? TextAlignment.Left : TextAlignment.Center, Background = new SolidColorBrush(dark ? Color.FromRgb(30, 30, 32) : Colors.White), Foreground = Foreground, CaretBrush = Foreground, BorderBrush = new SolidColorBrush(Color.FromRgb(10, 132, 255)), BorderThickness = new Thickness(1.5) };
-        Canvas.SetLeft(tb, l ? r.X + 42 : r.X - 15); Canvas.SetTop(tb, l ? r.Y + 3 : r.Bottom - 42); host.Children.Add(tb); root.Children.Add(host);
-        void End(bool ok) { if (done) return; done = true; root.Children.Remove(host); list.Focus(); if (!ok || tb.Text == x.Name) return; var err = FileOps.Rename(x.Path, tb.Text + ext, out var np); if (err != null) { status.Text = err; System.Media.SystemSounds.Beep.Play(); } else { focusOn = np; refresh.Stop(); refresh.Start(); } }
-        tb.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Escape) { e.Handled = true; End(e.Key == Key.Enter); } }; tb.LostKeyboardFocus += (_, _) => End(true); tb.Focus(); int dot = x.IsDir ? -1 : x.Name.LastIndexOf('.'); tb.Select(0, dot > 0 ? dot : x.Name.Length);
+        var real = Path.GetFileName(x.Path); string ext = real != x.Name && !x.IsDir ? Path.GetExtension(real) : ""; var host = new Canvas();
+        static IEnumerable<TextBlock> Words(DependencyObject o) { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var k = VisualTreeHelper.GetChild(o, i); if (k is TextBlock t) yield return t; foreach (var z in Words(k)) yield return z; } }
+        if (Words(c).FirstOrDefault(t => t.Text == x.Name) is not { } old) return; var at = old.TransformToAncestor(root).TransformBounds(new Rect(old.RenderSize)); int dot = x.IsDir ? -1 : x.Name.LastIndexOf('.'); old.Visibility = Visibility.Hidden; root.Children.Add(host);
+        host.Children.Add(new NameBox(x.Name, l ? at.X : at.X + at.Width / 2, at.Y, l ? Math.Max(160, at.Width) : r.Width + 40, l ? old.FontSize : 12.3, l, dark, dot > 0 ? dot : x.Name.Length, End));
+        void End(string text) { old.Visibility = Visibility.Visible; root.Children.Remove(host); list.Focus(); if (text == null || text == x.Name) return; var err = FileOps.Rename(x.Path, text + ext, out var np); if (err != null) { status.Text = err; System.Media.SystemSounds.Beep.Play(); } else { focusOn = np; refresh.Stop(); refresh.Start(); } }
     }
 
     void Menu()

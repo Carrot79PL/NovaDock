@@ -86,7 +86,7 @@ public class DockView : FrameworkElement
         "Right" => new Rect(ActualWidth - d0 - thick, a, thick, len),
         _ => new Rect(a, ActualHeight - d0 - thick, len, thick),
     };
-    Vector Away => Edge switch { "Top" => new Vector(0, 1), "Left" => new Vector(1, 0), "Right" => new Vector(-1, 0), _ => new Vector(0, -1) };
+    Vector Up => Edge switch { "Top" => new Vector(0, 1), "Left" => new Vector(1, 0), "Right" => new Vector(-1, 0), _ => new Vector(0, -1) };
 
     public void ApplyStyle()
     {
@@ -154,6 +154,18 @@ public class DockView : FrameworkElement
         CompositionTarget.Rendering += OnFrame;
     }
 
+    // ---------- how the icons appear and go away ----------
+    readonly IconShow play = new(); public bool BarAway { get; private set; } public bool Away => play.Covered || play.Running && !play.Showing;
+    public void WaitForStart() { if (ShellHost.Cfg.IconsIn == "None") return; play.Cover(); BarAway = true; HideT = 1; IconShow.WhenSeen(() => Play(true, IconShow.Seed)); }
+    void Play(bool show, int seed)
+    {
+        if (show && play.Showing && !play.Running) return; var c = show ? IconMove.Pick(IconMove.In, ShellHost.Cfg.IconsIn, seed) : IconMove.Pick(IconMove.Out, ShellHost.Cfg.IconsOut, seed + 7); if (show) BarAway = false; play.Play(c, show); if (c == null && !show) BarAway = true; InvalidateVisual(); Kick();
+    }
+    internal async void Shown(int what, int seed)
+    {
+        if (what == IconShow.Show) { Play(true, seed); return; } Play(false, seed); if (what != IconShow.Preview) return; await Task.Delay((int)(play.Left * 1000) + 500); Play(true, seed);
+    }
+
     void OnFrame(object s, EventArgs e)
     {
         double t = clock.Elapsed.TotalSeconds;
@@ -163,17 +175,18 @@ public class DockView : FrameworkElement
         double target = (hover || dragging || externalDrag) ? 1 : 0;
         strength += (target - strength) * (1 - Math.Exp(-dt * 13));
         if (mouseA >= 0) smoothA += (mouseA - smoothA) * (1 - Math.Exp(-dt * 28));
+        bool playing = play.Running; play.Step(dt / Math.Clamp(Cfg.AnimSpeed, 0.2, 4)); if (!play.Showing && play.Left < 0.15) BarAway = true; // the bar follows the last icons
         double ht = host.WantHidden ? 1 : 0;
         HideT += (ht - HideT) * (1 - Math.Exp(-dt * (ht > HideT ? 5 : 11))); // leaves slowly, comes at once
         if (Math.Abs(ht - HideT) < 0.003) HideT = ht;
         Lift += (LiftTarget - Lift) * (1 - Math.Exp(-dt * 16));
         if (Math.Abs(LiftTarget - Lift) < 0.2) Lift = LiftTarget;
-        bool bouncing = HideT != ht || Lift != LiftTarget;
+        bool bouncing = HideT != ht || Lift != LiftTarget || play.Running;
         foreach (var sl in Slots)
             if (sl.Bounce >= 0) { sl.Bounce += dt; if (sl.Bounce > 1.1) sl.Bounce = -1; else bouncing = true; }
         WinShift = HideT * (Cfg.IconSize + 2 * Cfg.Padding + Cfg.BottomMargin + 6) - Lift;
         host.ApplyShift(WinShift);
-        bool contentMoves = Math.Abs(target - strength) >= 0.002 || Math.Abs(mouseA - smoothA) >= 0.3 || dragging || Slots.Any(x => x.Bounce >= 0)
+        bool contentMoves = playing || Math.Abs(target - strength) >= 0.002 || Math.Abs(mouseA - smoothA) >= 0.3 || dragging || Slots.Any(x => x.Bounce >= 0)
                             || (HideT > 0.5) != (oldShiftHidden) ;
         oldShiftHidden = HideT > 0.5;
         if (contentMoves) InvalidateVisual();
@@ -312,7 +325,7 @@ public class DockView : FrameworkElement
             dc.DrawText(hint, new Point(bar.X + bar.Width / 2 - hint.Width / 2, bar.Y + bar.Height / 2 - hint.Height / 2));
             dc.Pop();
         }
-        var away = Away; bool still = strength < 0.002;
+        var away = Up; int n = 0; bool still = strength < 0.002;
         foreach (var sl in Slots)
         {
             if (dragging && sl == pressSlot) continue;
@@ -324,6 +337,11 @@ public class DockView : FrameworkElement
             }
             if (sl == iconTarget) dc.DrawRoundedRectangle(TargetBrush, null, Rect.Inflate(r, 4, 4), 12, 12);
             if (IsGap(sl)) { DrawGap(dc, sl); continue; }
+            if (play.Of(n++ / (double)Math.Max(1, Slots.Count - 1), r.Width, away * -(s + Cfg.Padding + Cfg.BottomMargin)) is { } z)
+            {
+                var q = Matrix.Identity; q.Translate(-r.X - r.Width / 2, -r.Y - r.Height / 2); q.Append(z.At(r.Width, play.Now?.Ox ?? 0, play.Now?.Oy ?? 0)); q.Translate(r.X + r.Width / 2, r.Y + r.Height / 2);
+                if (sl.Image != null && z.O > 0) { dc.PushOpacity(z.O); dc.PushTransform(new MatrixTransform(q)); DrawIcon(dc, sl.Image, r, false); dc.Pop(); dc.Pop(); } continue;
+            }
             if (sl.Image != null) DrawIcon(dc, sl.Image, r, still && sl.Bounce < 0);
             if (Cfg.ShowRunning && host.IsRunning(sl))
             {

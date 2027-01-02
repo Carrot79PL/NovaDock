@@ -1,0 +1,3 @@
+1 ICON "..\\NovaDock.ico"
+1 24 "NovaStart.manifest"
+1 VERSIONINFO FILEVERSION 1,3,7,0 PRODUCTVERSION 1,3,7,0 BEGIN BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN VALUE "FileDescription", "NovaDock start screen" VALUE "ProductName", "NovaDock" VALUE "FileVersion", "1.3.7" VALUE "ProductVersion", "1.3.7" VALUE "OriginalFilename", "NovaStart.exe" END END BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END END

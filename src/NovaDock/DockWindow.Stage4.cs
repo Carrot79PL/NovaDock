@@ -287,7 +287,7 @@ public partial class DockWindow
     void AddStage4Menu(ContextMenu cm, Slot s)
     {
         if (s?.Item.Path == RecycleBin)
-            cm.Items.Add(MI("Opróżnij kosz…", async () => { await SysStats.EmptyRecycleBin(new WindowInteropHelper(this).Handle); foreach (var d in All) d.RefreshWidgets(true); }));
+            cm.Items.Add(MI("Opróżnij kosz…", async () => { await SysStats.EmptyRecycleBin(IntPtr.Zero); foreach (var d in All) d.RefreshWidgets(true); }));
         if (s?.Item.Widget == "Weather")
             cm.Items.Add(MI("Zmień miasto…", () => AddWeather(s.Item)));
         if (s?.Item.Widget == "Spacer")
@@ -359,7 +359,13 @@ public partial class DockWindow
     bool allowClose;
     void Log(string m) { try { File.AppendAllText(Path.Combine(store.Dir, "error.log"), $"{DateTime.Now:s} [{DockName}] {m}\n"); } catch { } }
 
+    public static bool AllAway => All.All(d => d.view.Away); static bool leaving;
+    /// <summary>First the icons go away, in this process and in the other one.</summary>
     public static void ExitAll()
+    {
+        if (leaving || exiting) return; leaving = true; if (ShellTest.On || AllAway) ExitNow(); else IconShow.Leave(ShellHost.Cfg, false, ExitNow);
+    }
+    static void ExitNow()
     {
         exiting = true;
         Tray.Remove();

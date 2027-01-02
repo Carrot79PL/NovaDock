@@ -18,6 +18,7 @@ class DeskItem
     public List<DeskItem> Members; public ImageSource Img;
     public int Col, Row; public DeskVisual El; public string Live, Symbol; public Spring Op = new(0); public double OpenFor;  // Live: animated icon, Op: how far it is open, OpenFor: seconds it stays open
     public Spring X, Y, S = new(1), O = new(1), R = new(0), Sh = new(0);
+    public bool Naming; // its name is being changed: the field stands in its place
     public double Delay; public double Burst = -1;      // Burst: 0..1 while the "opening" zoom runs
     public Point Center => new(X.X, Y.X);
 }
@@ -55,7 +56,7 @@ class DeskVisual : FrameworkElement
             }
         }
         else Picture(dc, It, box);
-        if (It.Cut) dc.Pop();
+        if (It.Cut) dc.Pop(); if (It.Naming) return;
 
         var label = It.IsStack ? $"{It.Label} · {It.Members.Count}" : It.Label;
         FormattedText Ft(Brush b) => new(label, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, w.Face, 12.5, b, 1.5)
@@ -103,7 +104,7 @@ public class DesktopWindow : Window
 
     IntPtr hwnd; Point? mouse; bool looping; long last; string openStack; double rippleT = -1;
     Point downAt; DeskItem downOn; bool dragging, banding, collapseOnUp; Point dragMouse, dragPrev; double dragV; Dictionary<DeskItem, Vector> dragOff;
-    HashSet<DeskItem> bandBase; readonly Dictionary<string, Point> landing = new(StringComparer.OrdinalIgnoreCase); TextBox editor;
+    HashSet<DeskItem> bandBase; readonly Dictionary<string, Point> landing = new(StringComparer.OrdinalIgnoreCase); TextBox editor; DeskItem naming;
     static readonly uint TaskbarCreated = SN.RegisterWindowMessage("TaskbarCreated");
 
     internal static string TestDesk; static string UserDesk => TestDesk ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -139,7 +140,7 @@ public class DesktopWindow : Window
     void Place()
     {
         var b = DockWindow.FindScreen(Cfg.Monitor).Bounds; double k = 1 / SN.Dpi;
-        Left = b.Left * k; Top = b.Top * k; Width = b.Width * k; Height = b.Height * k - 1; // one pixel short: never "full screen" in the eyes of Windows
+        Left = b.Left * k; Top = b.Top * k; Width = b.Width * k; Height = (b.Height - 8) * k; // a little short: never "full screen" in the eyes of Windows, nor a game for Avast, which then holds up scheduled tasks (one pixel was not enough for it)
         if (ShellTest.On) Left = -20000;
     }
 
@@ -151,7 +152,8 @@ public class DesktopWindow : Window
         SN.SetWindowLongPtr(hwnd, -8, SN.FindWindow("Progman", null)); // owned by the wallpaper window: stays on it also after Win+D
         HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool handled) =>
         {
-            if (m == 0x46) // WM_WINDOWPOSCHANGING: whatever happens, go to the bottom
+            if (m == (int)IconShow.Message) { int what = (int)w, seed = (int)l; Dispatcher.BeginInvoke(() => Shown(what, seed)); }
+            else if (m == 0x46) // WM_WINDOWPOSCHANGING: whatever happens, go to the bottom
             {
                 var p = Marshal.PtrToStructure<SN.WINDOWPOS>(l); p.after = (IntPtr)1; p.flags &= ~0x0004; Marshal.StructureToPtr(p, l, false);
             }
@@ -166,6 +168,7 @@ public class DesktopWindow : Window
         LoadLayout();
         live = Cfg.FilesMacFolders; hiddenToo = Cfg.FilesHidden;
         if (!ShellTest.On) NativeIcons.Hide(app.Dir);
+        if (!again && Cfg.IconsIn != "None") { play.Cover(); IconShow.WhenSeen(() => Play(true, IconShow.Seed)); }
         Scan(!again); if (again) foreach (var i in items.Concat(stacks)) { i.X.Jump(i.X.Target); i.Y.Jump(i.Y.Target); i.S.Jump(i.S.Target); i.O.Jump(i.O.Target); i.Delay = 0; } if (again) Loop();
         if (shown != null) { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) }; t.Tick += (_, _) => { t.Stop(); shown(); }; t.Start(); }
         foreach (var d in new[] { UserDesk, PublicDesk })
@@ -301,9 +304,9 @@ public class DesktopWindow : Window
             {
                 i.El = new DeskVisual(i, this); canvas.Children.Add(i.El);
                 if (i.X.X == 0 && i.Y.X == 0) { i.X.Jump(c.X); i.Y.Jump(c.Y); }
-                if (entrance && Cfg.DeskEntrance) { i.Y.X = c.Y + 70; i.S.X = 0.5; i.O.X = 0; i.Delay = 0.05 + (i.Col + i.Row * 0.6) * 0.045; }
-                else if (i.O.Target == 1 && !entrance) { i.S.X = 0.4; i.O.X = 0; }
+                if (i.O.Target == 1 && !entrance) { i.S.X = 0.4; i.O.X = 0; }
             }
+            if (born) Draw(i); // also when nothing moves it: otherwise it would lie in the corner
             if (dragOff?.ContainsKey(i) == true) continue;
             i.X.Target = c.X; i.Y.Target = c.Y; i.O.Target = i.Hidden ? 0 : 1;
             Panel.SetZIndex(i.El, i.IsStack ? 20 : 10);
@@ -350,7 +353,7 @@ public class DesktopWindow : Window
     void Frame(object s, EventArgs e)
     {
         long n = Stopwatch.GetTimestamp(); double dt = Math.Min(0.034, (n - last) / (double)Stopwatch.Frequency); last = n; if (dt <= 0) return;
-        bool m = false; double reach = CellW * 1.5; var hot = mouse is { } at && !banding && editor == null ? Hit(at, dragging) : null; if (dragging && hot != null && !DropsInto(hot)) hot = null;
+        bool m = play.Running, all = m; play.Step(dt); double reach = CellW * 1.5; var hot = mouse is { } at && !banding && editor == null ? Hit(at, dragging) : null; if (dragging && hot != null && !DropsInto(hot)) hot = null;
         if (dragging)
         {
             double v = (dragMouse.X - dragPrev.X) / dt; dragPrev = dragMouse; dragV += (v - dragV) * Math.Min(1, dt * 14); m = Math.Abs(dragV) > 2;
@@ -387,7 +390,7 @@ public class DesktopWindow : Window
             X.Target = i.X.Target; Y.Target = i.Y.Target; i.X = X; i.Y = Y;
             mv |= i.S.Step(dt, 320, 21, 0.001) | i.O.Step(dt, 170, 26, 0.004) | i.R.Step(dt, 200, 15, 0.05);
             if (i.Burst >= 0) { i.Burst += dt / 0.42; mv = true; if (i.Burst >= 1) { i.Burst = -1; i.S.X = 0.55; i.O.X = 0; } }
-            if (mv) Draw(i);
+            if (mv || all) Draw(i);
             m |= mv;
         }
         foreach (var d in dying.Where(x => x.O.X < 0.02).ToList()) { dying.Remove(d); canvas.Children.Remove(d.El); d.El = null; }
@@ -402,13 +405,27 @@ public class DesktopWindow : Window
     }
     Point rippleAt;
 
+    // ---------- how all of them appear and go away ----------
+    readonly IconShow play = new(); internal IconShow Player => play; public bool Away => play.Covered || play.Running && !play.Showing;
+    internal void Play(bool show, int seed)
+    {
+        if (show && play.Showing && !play.Running) return; play.Play(show ? IconMove.Pick(IconMove.In, Cfg.IconsIn, seed) : IconMove.Pick(IconMove.Out, Cfg.IconsOut, seed + 7), show); foreach (var i in items.Concat(stacks)) if (i.El != null) Draw(i); Loop();
+    }
+    async void Shown(int what, int seed)
+    {
+        if (what == IconShow.Show) Play(true, seed); else Play(false, seed); if (what != IconShow.Preview) return;
+        await Task.Delay((int)(play.Left * 1000) + 500); Play(true, seed);
+    }
+    internal void DrawAll() { foreach (var i in items.Concat(stacks)) if (i.El != null) Draw(i); }
+
     void Draw(DeskItem i)
     {
         double s = i.S.X, o = i.O.X;
         if (i.Burst >= 0) { double q = 1 - Math.Pow(1 - i.Burst, 2); s *= 1 + 1.1 * q; o *= 1 - q; }
         var m = Matrix.Identity;
         double cy = 8 + Icon / 2;  // scale around the picture, not around the label
-        m.Translate(-CellW / 2, -cy); m.Scale(s, s); m.Rotate(i.R.X); m.Translate(i.X.X, i.Y.X - CellH / 2 + cy);
+        m.Translate(-CellW / 2, -cy); if (play.Of((i.Col + i.Row * 0.6) / Math.Max(1, items.Max(x => x.Col + x.Row * 0.6)), Icon, new Vector(ActualWidth / 2 - i.X.X, ActualHeight - i.Y.X)) is { } z) { m.Append(z.At(Icon, play.Now?.Ox ?? 0, play.Now?.Oy ?? 0)); o *= z.O; }
+        m.Scale(s, s); m.Rotate(i.R.X); m.Translate(i.X.X, i.Y.X - CellH / 2 + cy);
         i.El.Tr.Matrix = m; i.El.Opacity = Math.Clamp(o, 0, 1);
     }
 
@@ -556,16 +573,12 @@ public class DesktopWindow : Window
         e.Handled = true;
     }
 
-    void Rename(DeskItem i)
+    internal void Rename(DeskItem i)
     {
         if (i.IsVirtual) return;
         CommitEdit();
-        var tb = editor = new TextBox
-        {
-            Text = i.Label, Width = CellW + 30, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Padding = new Thickness(4, 3, 4, 3),
-            Background = new SolidColorBrush(Color.FromArgb(235, 28, 28, 30)), Foreground = Brushes.White, CaretBrush = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(10, 132, 255)), BorderThickness = new Thickness(1.5)
-        };
-        Canvas.SetLeft(tb, i.X.Target - tb.Width / 2); Canvas.SetTop(tb, i.Y.Target - CellH / 2 + 8 + Icon + 4); Panel.SetZIndex(tb, 6000); canvas.Children.Add(tb);
+        int dot = i.IsFolder ? -1 : i.Label.LastIndexOf('.'); TextBox tb = null; tb = editor = new NameBox(i.Label, i.X.Target, i.Y.Target - CellH / 2 + 8 + Icon + 7, CellW + 16, 12.5, false, SN.SystemDark(), dot > 0 ? dot : i.Label.Length, t => { if (t == null) commit = null; if (editor == tb) CommitEdit(); });
+        naming = i; i.Naming = true; i.El?.InvalidateVisual(); Panel.SetZIndex(tb, 6000); canvas.Children.Add(tb);
         commit = () =>
         {
             var text = tb.Text; var real = Path.GetFileName(i.Path); string hiddenExt = real != i.Label && !i.IsFolder ? Path.GetExtension(real) : "";
@@ -573,12 +586,9 @@ public class DesktopWindow : Window
             var err = FileOps.Rename(i.Path, text + hiddenExt, out _);
             if (err != null) MessageBox.Show(err, "NovaDock", MessageBoxButton.OK, MessageBoxImage.Information);
         };
-        tb.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; CommitEdit(); } else if (e.Key == Key.Escape) { e.Handled = true; commit = null; CommitEdit(); } };
-        tb.LostKeyboardFocus += (_, _) => { if (editor == tb) CommitEdit(); };
-        tb.Focus(); int dot = i.IsFolder ? -1 : i.Label.LastIndexOf('.'); tb.Select(0, dot > 0 ? dot : i.Label.Length);
     }
     Action commit;
-    void CommitEdit() { if (editor == null) return; var t = editor; var c = commit; editor = null; commit = null; canvas.Children.Remove(t); c?.Invoke(); canvas.Focus(); }
+    void CommitEdit() { if (editor == null) return; var t = editor; var c = commit; editor = null; commit = null; canvas.Children.Remove(t); if (naming != null) { naming.Naming = false; naming.El?.InvalidateVisual(); naming = null; } c?.Invoke(); canvas.Focus(); }
 
     void OnRight(object s, MouseButtonEventArgs e)
     {
@@ -592,7 +602,7 @@ public class DesktopWindow : Window
             A(cm, "Otwórz", () => { foreach (var x in Sel.ToList()) OpenItem(x); });
             if (i.Kind == "Programy" && !many) A(cm, "Uruchom jako administrator", () => OpenItem(i, true));
             if (i.IsFolder && !many) A(cm, Cfg.OwnFiles ? "Otwórz w Eksploratorze Windows" : "Otwórz w Nova Files", () => FileOps.Open(i.Path, !Cfg.OwnFiles, app.Dir));
-            if (i.Path == FileOps.RecycleBin) A(cm, "Opróżnij kosz…", () => SysStats.EmptyRecycleBin(hwnd));
+            if (i.Path == FileOps.RecycleBin) A(cm, "Opróżnij kosz…", () => SysStats.EmptyRecycleBin(IntPtr.Zero));
             if (real)
             {
                 cm.Items.Add(new Separator());
@@ -644,7 +654,7 @@ public class DesktopWindow : Window
     {
         if (hwnd == IntPtr.Zero || !IsLoaded) return null;
         if (!SN.IsWindow(hwnd)) return "window gone"; if (!SN.IsWindowVisible(hwnd)) return "hidden"; if (SN.DwmGetWindowAttribute(hwnd, 14, out SN.RECT c, 4) == 0 && c.L != 0) return "cloaked";
-        var b = DockWindow.FindScreen(Cfg.Monitor).Bounds; SN.GetWindowRect(hwnd, out var r); if (!ShellTest.On && (Math.Abs(r.L - b.Left) > 4 || Math.Abs(r.T - b.Top) > 4 || Math.Abs(r.R - b.Right) > 4 || Math.Abs(r.B - b.Bottom) > 6)) return $"wrong place {r.L},{r.T},{r.R},{r.B}";
+        var b = DockWindow.FindScreen(Cfg.Monitor).Bounds; SN.GetWindowRect(hwnd, out var r); if (!ShellTest.On && (Math.Abs(r.L - b.Left) > 4 || Math.Abs(r.T - b.Top) > 4 || Math.Abs(r.R - b.Right) > 4 || Math.Abs(r.B - b.Bottom) > 12)) return $"wrong place {r.L},{r.T},{r.R},{r.B}";
         for (var h = SN.FindWindow("Progman", null); h != IntPtr.Zero; h = GetWindow(h, 3)) { if (h == hwnd) break; if (GetWindow(h, 3) == IntPtr.Zero) return "under the wallpaper"; }
         if (items.Count > 0 && !Drawn()) return "empty picture"; return null;
     }

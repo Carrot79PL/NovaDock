@@ -10,20 +10,25 @@ namespace NovaDock;
 /// <summary>
 /// After logging on: a black screen with the logo and a thin bar, as on a starting Mac, over Explorer while it builds its taskbar and icons.
 /// It goes away when our desktop, bar and dock are ready. Explorer itself has to start (Start menu, tray and system windows live in it), it is only not seen.
+/// NovaStart.exe (folder Start) shows the same picture much sooner after logging on, because it is a small native program with a task of its own; then this class only tells it how far
+/// things are. Its own sheet is for the case that the small program is missing.
 /// Runs on its own thread, so nothing that happens at the start can leave it on the screen: a click, Esc or 25 seconds always end it.
 /// </summary>
 static class Curtain
 {
-    public const string ReadyEvent = "NovaDock.ShellReady"; const int Longest = 25000;
+    public const string ReadyEvent = "NovaDock.ShellReady", SheetName = "NovaDock – ekran startowy"; const int Longest = 25000;
     static volatile float goal; static volatile bool over; static Thread thread; internal static volatile string Ended; internal static readonly Stopwatch Clock = new();
     public static bool Wanted(string dir) { try { return !File.ReadAllText(ShellConfig.FileIn(dir)).Contains("\"Curtain\": false"); } catch { return true; } }
 
     public static void Start(double scale = 1)
     {
-        if (thread != null) return; Clock.Restart(); over = false; Ended = null; goal = 0.12f; var up = new ManualResetEventSlim();
+        if (thread != null || Native != IntPtr.Zero) return; Clock.Restart(); over = false; Ended = null; goal = 0.12f; var up = new ManualResetEventSlim();
         thread = new Thread(() => { try { Show(up); } catch (Exception e) { Debug.WriteLine(e); } finally { up.Set(); thread = null; } }) { IsBackground = true, Name = "curtain", Priority = ThreadPriority.AboveNormal }; thread.SetApartmentState(ApartmentState.STA); thread.Start(); up.Wait(3000);
     }
-    public static void Step(double part) => goal = Math.Max(goal, (float)part);
+    static IntPtr Native => Find("NovaDockCurtain"); static EventWaitHandle up_; // held for as long as the dock runs: NovaStart.exe sees by it that there is nothing to wait for
+    public static void Step(double part) { goal = Math.Max(goal, (float)part); if (Native is var h && h != IntPtr.Zero) Win.PostMessage(h, 0x8000, (IntPtr)(int)(part * 1000), IntPtr.Zero); }
+    /// <summary>While Explorer is still coming up: everything both processes will need is read from the disk once (after a cold start that, and the virus scanner, is what takes seconds).</summary>
+    public static void Warm() { new Thread(() => { try { foreach (var f in Directory.GetFiles(AppContext.BaseDirectory, "*.dll")) File.ReadAllBytes(f); foreach (var a in new[] { "PresentationCore", "PresentationFramework", "System.Xaml", "WindowsBase", "System.Windows.Forms" }) System.Reflection.Assembly.Load(a); } catch { } }) { IsBackground = true, Name = "warm" }.Start(); }
     public static void End() { goal = 1; over = true; }
 
     /// <summary>The dock used to wait five seconds after logging on. Now it waits for what it needs: the taskbar and the desktop of Explorer.</summary>
@@ -36,8 +41,8 @@ static class Curtain
     /// <summary>The dock is on the screen; what is left is the second process with the bar and the desktop.</summary>
     public static void Finish(bool shell)
     {
-        Step(0.7); if (thread == null) return;
-        Task.Run(() => { if (shell) { using var e = new EventWaitHandle(false, EventResetMode.ManualReset, ReadyEvent); e.WaitOne(Longest); } Thread.Sleep(shell ? 500 : 900); End(); });
+        Step(0.7);
+        Task.Run(() => { if (shell) { using var e = new EventWaitHandle(false, EventResetMode.ManualReset, ReadyEvent); e.WaitOne(Longest); } Thread.Sleep(shell ? 500 : 900); End(); up_ = new EventWaitHandle(true, EventResetMode.ManualReset, "NovaDock.Up"); });
     }
 
     sealed class Sheet : WF.Form
@@ -45,7 +50,7 @@ static class Curtain
         readonly bool main; public float Part; readonly float k;
         public Sheet(WF.Screen s, bool main)
         {
-            this.main = main; FormBorderStyle = WF.FormBorderStyle.None; StartPosition = WF.FormStartPosition.Manual; Bounds = s.Bounds; BackColor = Color.Black; ShowInTaskbar = false; TopMost = true; DoubleBuffered = true; Text = "NovaDock"; k = Math.Max(1, s.Bounds.Height / 1080f); Cursor = WF.Cursors.AppStarting;
+            this.main = main; FormBorderStyle = WF.FormBorderStyle.None; StartPosition = WF.FormStartPosition.Manual; Bounds = s.Bounds; BackColor = Color.Black; ShowInTaskbar = false; TopMost = true; DoubleBuffered = true; Text = SheetName; k = Math.Max(1, s.Bounds.Height / 1080f); Cursor = WF.Cursors.AppStarting;
             Click += (_, _) => { Ended = "click"; over = true; };
         }
         protected override bool ShowWithoutActivation => true;
