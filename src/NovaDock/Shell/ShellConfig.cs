@@ -47,7 +47,7 @@ public class ShellConfig
     public int Glass { get; set; }                  // which generation of the glass these settings know
     public double FilesIcon { get; set; } = 84;
     public double FilesPhoto { get; set; } = 168;   // size in folders of pictures
-    public bool FilesSlider { get; set; }           // the size slider in every folder; folders of pictures always have it
+    public bool FilesSlider { get; set; }           // no longer used: every folder has the size slider
     public bool FilesHidden { get; set; }           // show hidden files
     public bool FilesList { get; set; }
     public bool FilesInfo { get; set; }             // details panel on the right

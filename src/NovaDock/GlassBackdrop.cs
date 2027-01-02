@@ -53,6 +53,8 @@ public class GlassBackdrop : Window
 
     /// <summary>Follow the bar: rect in screen pixels.</summary>
     public IntPtr Below = IntPtr.Zero;
+    /// <summary>The corners of an ordinary window: Windows rounds the blur itself. It does not cut the blur to a region, so a region leaves dark square corners.</summary>
+    public bool SystemCorners; int corners = -1;
     bool disposing;
     /// <summary>Only the dock may close the backdrop; WM_CLOSE from outside is ignored.</summary>
     public void Dispose() { disposing = true; Close(); }
@@ -66,7 +68,12 @@ public class GlassBackdrop : Window
         lastRect = r; lastRadius = radiusPx;
         // keep the blur directly beneath the dock (no owner link: closing an owner would destroy the dock)
         SetWindowPos(hwnd, Below, (int)r.X, (int)r.Y, (int)r.Width, (int)r.Height, 0x0010 | 0x0200 | (Below == IntPtr.Zero ? 0x0004 : 0));
-        if (sizeChanged)
+        if (SystemCorners)
+        {
+            int c = radiusPx > 0 ? 2 : 1; if (c == corners) return; corners = c; int none = -2; // DWMWCP_ROUND or DONOTROUND, no border line
+            SetWindowRgn(hwnd, IntPtr.Zero, true); DwmSetWindowAttribute(hwnd, 33, ref c, 4); DwmSetWindowAttribute(hwnd, 34, ref none, 4);
+        }
+        else if (sizeChanged)
         {
             int d = (int)Math.Round(radiusPx * 2);
             var rgn = CreateRoundRectRgn(0, 0, (int)r.Width + 1, (int)r.Height + 1, d, d);

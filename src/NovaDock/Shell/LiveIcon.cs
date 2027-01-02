@@ -36,11 +36,11 @@ static class LiveIcon
     }
     const string Blank = "doc:blank";
 
-    /// <summary>Picture on the front of a known folder, or the letters on the page of an unknown file type.</summary>
+    /// <summary>Picture on the front of a known folder, or the letters on an archive and on the page of an unknown file type.</summary>
     public static string Sign(string path, bool dir)
     {
         if (path == null || path.StartsWith("::")) return null; if (dir) return MacFolder.Symbol(path);
-        if (For(path, false) != Blank) return null; var e = Path.GetExtension(path).TrimStart('.').ToUpperInvariant(); return e.Length is > 0 and <= 6 ? e : null;
+        var kind = For(path, false); if (kind != Blank && kind?.StartsWith("zip:") != true) return null; var e = Path.GetExtension(path).TrimStart('.').ToUpperInvariant(); return e.Length is > 0 and <= 6 ? e : null;
     }
     /// <summary>A shortcut to a folder or a document looks like what it leads to; one with an icon of its own keeps that. Answers only when there is something to change.</summary>
     public static void Shortcut(string lnk, Action<string, string> found)
@@ -71,6 +71,8 @@ static class LiveIcon
     static readonly Geometry PageG = Fz(Geometry.Parse("M9.6.264H2.904a.53.53 0 0 0-.53.53V15.61c0 .293.237.529.53.529h11.112a.53.53 0 0 0 .529-.53V5.1c0-.3-.13-.5-.35-.75L10.5.7c-.25-.26-.55-.436-.9-.436z"));
     static readonly Geometry Ball = Fz(Geometry.Parse("M-1.5-.9L-.5-1.7L.7-1.45L1.6-.6L1.5.7L.6 1.55L-.7 1.6L-1.6.6z")), BallFolds = Fz(Geometry.Parse("M-.9-.4L.2-.7L.9.1M-.5.9L.1.1L1.1.8M-1.3.3L-.5-.1"));
 
+    /// <summary>The bin at rest, for the dock. Null: not drawn yet, redraw is called when it is.</summary>
+    public static ImageSource Bin(bool full, double size, Action redraw) => Art.Get(full ? "user-trash-full" : "user-trash", (int)Ceiling(size * Dpi / 2) * 2, redraw);
     /// <param name="redraw">called once the picture is there, when it had to be loaded first</param>
     public static void Draw(DrawingContext dc, string kind, Rect box, double o, string symbol = null, Action redraw = null)
     {
@@ -81,7 +83,7 @@ static class LiveIcon
         switch (kind)
         {
             case "folder": Folder(dc, o, symbol, arg == null ? P : n => P("colors/" + arg + "/" + n), arg); break;
-            case "zip": Zip(dc, o, P("page@" + arg + "#open")); break;
+            case "zip": Zip(dc, o, P("page@" + arg + "#open")); Format(dc, symbol); break;
             case "doc":
                 var page = P("page@" + arg); if (page == null) break; if (c < 0.005) { Img(page); Letters(dc, symbol); break; }
                 // the cover turns on its left edge, a sheet lies under it
@@ -127,6 +129,13 @@ static class LiveIcon
     {
         if (string.IsNullOrEmpty(t)) return; var f = new FormattedText(t, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Bold, 10, Ink, 4); double s = Min(0.31, 9.2 / f.Width); // drawn big and made smaller: tiny type sizes come out uneven
         dc.PushTransform(new MatrixTransform(s, 0, 0, s, 8.46 - f.Width * s / 2, 9.9 - f.Height * s / 2)); dc.DrawText(f, new Point()); dc.Pop();
+    }
+
+    /// <summary>RAR, ZIP, 7Z: in the lower right corner of an archive, beside the way of the zip.</summary>
+    static void Format(DrawingContext dc, string t)
+    {
+        if (string.IsNullOrEmpty(t)) return; FormattedText F(Brush b) => new(t, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Bold, 10, b, 4); var f = F(White); double s = Min(0.3, 5.9 / f.Width);
+        dc.PushTransform(new MatrixTransform(s, 0, 0, s, 10.7 - f.Width * s / 2, 13.5 - f.Height * s / 2)); dc.DrawText(F(Shade), new Point(0, 0.7)); dc.DrawText(f, new Point()); dc.Pop();
     }
 
     static readonly ConcurrentDictionary<string, (Brush back, Brush front)> paints = new();
@@ -213,6 +222,7 @@ static class Art
     static DrawingImage Load(string name)
     {
         if (drawn.TryGetValue(name, out var i)) return i; int h = name.IndexOf('#'); var file = name == "blank" ? "unknown" : h > 0 ? name[..h] : name; var svg = File.ReadAllText(Path.Combine(Dir, file + ".svg"));
+        if (file == "application-x-rar") svg = svg.Replace("#ee63e3", "#a996f8").Replace("#e425d6", "#7656e4"); // violet instead of pink
         if (name == "blank") svg = Regex.Replace(svg, "<path fill=\"#999\"[^>]*/>", ""); if (h > 0) svg = Regex.Replace(svg, "<path fill=\"#fff\" d=\"M5\\.821 7\\.408[^>]*/>", ""); // without the question mark; without the zip, which is drawn open
         using var rd = new SharpVectors.Converters.FileSvgReader(new SharpVectors.Renderers.Wpf.WpfDrawingSettings { IncludeRuntime = false, TextAsGeometry = true, EnsureViewboxPosition = false }); var g = rd.Read(new StringReader(svg));
         // the whole page of the file, not only what is drawn on it: a drawing alone would be stretched to the square

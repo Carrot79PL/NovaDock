@@ -17,13 +17,16 @@ public partial class FilesWindow
         if (where.EndsWith(':')) return false; var pics = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures).TrimEnd('\\'); if (pics != "" && (where.TrimEnd('\\') + "\\").StartsWith(pics + "\\", StringComparison.OrdinalIgnoreCase)) return true;
         int n = 0, p = 0; foreach (var e in l) if (!e.IsDir) { n++; if (FileOps.Kind(e.Path, false) is "Obrazy" or "Filmy") p++; } return p > 0 && p * 2 >= n;
     }
+    double Least => photos ? 64 : 48; double Most => photos ? 480 : Cur == "pc:" ? 120 : 220;
+    /// <summary>Smaller than the smallest icons is the list with details.</summary>
     void Sized(double v)
     {
-        if (photos) Cfg.FilesPhoto = Math.Clamp(v, 64, 480); else Cfg.FilesIcon = Math.Clamp(v, 48, 220); Cfg.FilesList = false; Panel_()?.Hold(list.SelectedIndex); Look(); later.Stop(); later.Start();
+        bool l = v < Least; if (l && Cfg.FilesList) return; if (!l) { if (photos) Cfg.FilesPhoto = Math.Min(v, Most); else Cfg.FilesIcon = Math.Min(v, Most); } Cfg.FilesList = l; Panel_()?.Hold(list.SelectedIndex); Look(); later.Stop(); later.Start();
     }
     readonly System.Windows.Threading.DispatcherTimer later = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    void Slide() { if (slider == null) return; slider.Visibility = (photos || Cfg.FilesSlider) && Cur != "home:" ? Visibility.Visible : Visibility.Collapsed; slider.Set(Box_, photos ? 64 : 48, photos ? 480 : 220); }
-    internal List<string> TestNames => entries.Select(e => Path.GetFileName(e.Path)).ToList(); internal bool TestSlider => slider.Visibility == Visibility.Visible; internal void TestSize(double v) => Sized(v); internal void TestHidden() => HiddenToo();
+    void Wheel(int way) { if (Cur == "home:") return; slider.Step(way, photos ? 24 : 12); }
+    void Slide() { if (slider == null) return; slider.Visibility = Cur != "home:" ? Visibility.Visible : Visibility.Collapsed; slider.Set(Cfg.FilesList ? 0 : Box_, Least, Most); }
+    internal List<string> TestNames => entries.Select(e => Path.GetFileName(e.Path)).ToList(); internal bool TestSlider => slider.Visibility == Visibility.Visible; internal void TestSize(double v) => Sized(v); internal void TestWheel(int way) => Wheel(way); internal SizeSlider TestKnob => slider; internal void TestHidden() => HiddenToo();
     void HiddenToo() { Cfg.FilesHidden = !Cfg.FilesHidden; Save(); _ = Load(false); }
 }
 
@@ -38,19 +41,21 @@ public class Gauge : FrameworkElement
     }
 }
 
-/// <summary>The size slider of macOS: a small and a large picture with a thin line and a round knob between them.</summary>
+/// <summary>The size slider of macOS: a thin line with a round knob; its left end is the list with details, then come the icons from the smallest to the largest.</summary>
 public class SizeSlider : FrameworkElement
 {
-    double v, min = 48, max = 220; readonly Action<double> set; public SizeSlider(Action<double> set) { this.set = set; Width = 168; Height = 24; ToolTip = "Wielkość (Ctrl + kółko myszy)"; }
+    double v, min = 48, max = 220; readonly Action<double> set; public SizeSlider(Action<double> set) { this.set = set; Width = 168; Height = 24; ToolTip = "Wielkość ikon, na lewym końcu lista (Ctrl + kółko myszy)"; }
     public void Set(double x, double lo, double hi) { v = x; min = lo; max = hi; InvalidateVisual(); }
-    double L => 22; double R => ActualWidth - 28; double At => L + (R - L) * Math.Sqrt(Math.Clamp((v - min) / (max - min), 0, 1));
-    void To(double x) { double t = Math.Clamp((x - L) / (R - L), 0, 1); set(Math.Round(min + (max - min) * t * t)); } // finer where the pictures are small
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { e.Handled = true; double x = e.GetPosition(this).X; if (x < 18) set(v - (max - min) / 12); else if (x > ActualWidth - 24) set(v + (max - min) / 12); else { CaptureMouse(); To(x); } }
+    double L => 22; double R => ActualWidth - 28; const double End = 0.1; bool List => v < min; double At => List ? L : L + (R - L) * (End + (1 - End) * Math.Sqrt(Math.Clamp((v - min) / (max - min), 0, 1)));
+    internal void To(double x) { double t = (Math.Clamp((x - L) / (R - L), 0, 1) - End) / (1 - End); set(t < -0.05 ? 0 : Math.Round(min + (max - min) * Math.Max(0, t) * Math.Max(0, t))); } // finer where the pictures are small
+    /// <summary>One step smaller or larger; below the smallest icons lies the list.</summary>
+    public void Step(int way, double by) { if (way > 0) set(List ? min : Math.Min(max, v + by)); else if (!List) set(v <= min ? 0 : Math.Max(min, v - by)); }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { e.Handled = true; double x = e.GetPosition(this).X; if (x < 18) Step(-1, (max - min) / 12); else if (x > ActualWidth - 24) Step(1, (max - min) / 12); else { CaptureMouse(); To(x); } }
     protected override void OnMouseMove(MouseEventArgs e) { if (IsMouseCaptured) To(e.GetPosition(this).X); } protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { e.Handled = true; ReleaseMouseCapture(); }
     protected override void OnRender(DrawingContext dc)
     {
         var fg = (TextElementColor() as SolidColorBrush)?.Color ?? Colors.White; var soft = new SolidColorBrush(Color.FromArgb(0x9A, fg.R, fg.G, fg.B)); var line = new SolidColorBrush(Color.FromArgb(0x40, fg.R, fg.G, fg.B)); double m = ActualHeight / 2; dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        Pic(dc, new Rect(3, m - 4, 10, 8), soft); Pic(dc, new Rect(ActualWidth - 19, m - 6.5, 16, 13), soft);
+        for (int i = -1; i <= 1; i++) { dc.DrawEllipse(soft, null, new Point(4, m + i * 4), 0.9, 0.9); dc.DrawRoundedRectangle(soft, null, new Rect(6.5, m + i * 4 - 0.6, 8, 1.2), 0.6, 0.6); } Pic(dc, new Rect(ActualWidth - 19, m - 6.5, 16, 13), soft);
         dc.DrawRoundedRectangle(line, null, new Rect(L, m - 2, R - L, 4), 2, 2); dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(10, 132, 255)), null, new Rect(L, m - 2, Math.Max(0, At - L), 4), 2, 2);
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), null, new Point(At, m + 1), 8.4, 8.4); dc.DrawEllipse(Brushes.White, null, new Point(At, m), 7.6, 7.6);
     }

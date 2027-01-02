@@ -127,11 +127,14 @@ public partial class DockWindow
 
     void Bin(Slot sl, long cnt, long bytes, bool force)
     {
-        if (force || sl.State is not long old || old != cnt)
+        bool live = ShellHost.Cfg.FilesMacFolders && string.IsNullOrEmpty(sl.Item.IconPath); // the same bin as on the desktop
+        if (force || sl.State is not long old || old != cnt || live != (sl.Live != null))
         {
             sl.State = cnt;
             // own empty / full icon: the shell's icon for the bin is cached and goes stale
             if (string.IsNullOrEmpty(sl.Item.IconPath)) { var ri = IconLoader.RecycleIcon(cnt > 0); if (Environment.GetCommandLineArgs().Contains("--debug-bin")) Log($"bin cnt={cnt} icon={(ri == null ? "null" : ri.Width.ToString())}"); sl.Image = ri ?? sl.Image; }
+            sl.Live = live ? "trash" : null; sl.Symbol = cnt > 0 ? "full" : null;
+            if (live) { void Put() { if (sl.Live != null && LiveIcon.Bin(sl.Symbol == "full", 256, Put) is { } i) { sl.Image = i; view.InvalidateVisual(); } } Put(); }
             sl.DynLabel = cnt <= 0 ? $"{sl.Item.Label} (pusty)" : $"{sl.Item.Label}: {cnt} elem. ({Size(bytes)})";
             view.InvalidateVisual();
         }

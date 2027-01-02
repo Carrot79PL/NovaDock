@@ -14,6 +14,7 @@ public class Slot
     public Rect Rect;          // screen rect
     public double A, Len;      // along-edge position and size
     public double Bounce = -1;
+    public string Live, Symbol; public Spring Open = new(0); // Live: the animated icon of the desktop (the bin), Open: how far it is open
     // widgets
     public string DynLabel;
     public object State;
@@ -184,9 +185,10 @@ public class DockView : FrameworkElement
         bool bouncing = HideT != ht || Lift != LiftTarget || play.Running;
         foreach (var sl in Slots)
             if (sl.Bounce >= 0) { sl.Bounce += dt; if (sl.Bounce > 1.1) sl.Bounce = -1; else bouncing = true; }
+        bool opens = false; foreach (var sl in Slots) if (sl.Live != null) { sl.Open.Target = Opens(sl) ? 1 : 0; opens |= sl.Open.Step(Math.Min(0.05, dt / Math.Clamp(Cfg.AnimSpeed, 0.2, 4)), 190, sl.Open.Target > 0 ? 15 : 24, 0.004); } bouncing |= opens; // the motion of the desktop
         WinShift = HideT * (Cfg.IconSize + 2 * Cfg.Padding + Cfg.BottomMargin + 6) - Lift;
         host.ApplyShift(WinShift);
-        bool contentMoves = playing || Math.Abs(target - strength) >= 0.002 || Math.Abs(mouseA - smoothA) >= 0.3 || dragging || Slots.Any(x => x.Bounce >= 0)
+        bool contentMoves = playing || opens || Math.Abs(target - strength) >= 0.002 || Math.Abs(mouseA - smoothA) >= 0.3 || dragging || Slots.Any(x => x.Bounce >= 0)
                             || (HideT > 0.5) != (oldShiftHidden) ;
         oldShiftHidden = HideT > 0.5;
         if (contentMoves) InvalidateVisual();
@@ -340,9 +342,9 @@ public class DockView : FrameworkElement
             if (play.Of(n++ / (double)Math.Max(1, Slots.Count - 1), r.Width, away * -(s + Cfg.Padding + Cfg.BottomMargin)) is { } z)
             {
                 var q = Matrix.Identity; q.Translate(-r.X - r.Width / 2, -r.Y - r.Height / 2); q.Append(z.At(r.Width, play.Now?.Ox ?? 0, play.Now?.Oy ?? 0)); q.Translate(r.X + r.Width / 2, r.Y + r.Height / 2);
-                if (sl.Image != null && z.O > 0) { dc.PushOpacity(z.O); dc.PushTransform(new MatrixTransform(q)); DrawIcon(dc, sl.Image, r, false); dc.Pop(); dc.Pop(); } continue;
+                if (sl.Image != null && z.O > 0) { dc.PushOpacity(z.O); dc.PushTransform(new MatrixTransform(q)); DrawIcon(dc, sl, r, false); dc.Pop(); dc.Pop(); } continue;
             }
-            if (sl.Image != null) DrawIcon(dc, sl.Image, r, still && sl.Bounce < 0);
+            if (sl.Live != null && Opens(sl) != sl.Open.Target > 0) Kick(); if (sl.Image != null) DrawIcon(dc, sl, r, still && sl.Bounce < 0);
             if (Cfg.ShowRunning && host.IsRunning(sl))
             {
                 var c = Map(sl.A + sl.Len / 2, Cfg.BottomMargin + Math.Min(5.7, Cfg.Padding * 0.57), 0, 0).TopLeft;
@@ -356,7 +358,7 @@ public class DockView : FrameworkElement
             bool remove = Depth(dragPt) > thick;
             var c = new Point(Math.Clamp(dragPt.X, z / 2, ActualWidth - z / 2), Math.Clamp(dragPt.Y, z / 2, ActualHeight - z / 2));
             dc.PushOpacity(remove ? 0.45 : 0.9);
-            if (pressSlot.Image != null) DrawIcon(dc, pressSlot.Image, new Rect(c.X - z / 2, c.Y - z / 2, z, z), false);
+            if (pressSlot.Image != null) DrawIcon(dc, pressSlot, new Rect(c.X - z / 2, c.Y - z / 2, z, z), false);
             else dc.DrawRoundedRectangle(TargetBrush, null, new Rect(c.X - z / 4, c.Y - z / 2, z / 2, z), 6, 6);
             dc.Pop();
         }
@@ -374,6 +376,13 @@ public class DockView : FrameworkElement
         renderMs += sw.Elapsed.TotalMilliseconds;
     }
 
+    bool Opens(Slot sl) => sl == iconTarget || sl == HoverSlot && hover && !dragging;
+    void DrawIcon(DrawingContext dc, Slot sl, Rect r, bool still)
+    {
+        double size = Math.Max(Cfg.ZoomSize, Cfg.IconSize * 1.15) * (1 - 2 * Inset); // drawn at one size and scaled, or every step of the wave would ask for a picture of its own
+        if (sl.Live == null || Math.Abs(sl.Open.X) < 0.004 || LiveIcon.Bin(sl.Symbol == "full", size, InvalidateVisual) == null) { DrawIcon(dc, sl.Image, r, still); return; }
+        double z = r.Width * (1 - 2 * Inset) / size; dc.PushTransform(new MatrixTransform(z, 0, 0, z, r.X + r.Width * Inset, r.Y + r.Height * Inset)); LiveIcon.Draw(dc, sl.Live, new Rect(0, 0, size, size), sl.Open.X, sl.Symbol, InvalidateVisual); dc.Pop();
+    }
     /// <summary>Draws an icon from the nearest ready-made size; at rest on whole pixels, one to one.</summary>
     void DrawIcon(DrawingContext dc, ImageSource img, Rect r, bool still)
     {

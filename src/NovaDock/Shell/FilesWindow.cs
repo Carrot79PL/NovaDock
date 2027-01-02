@@ -155,7 +155,7 @@ public partial class FilesWindow : Window
         list.SelectionChanged += (_, _) => { Status(); Info(); if (overlay.Visibility == Visibility.Visible && list.SelectedItem != null) Peek(false); };
         list.PreviewMouseLeftButtonDown += Down; list.PreviewMouseMove += Move; list.PreviewMouseLeftButtonUp += Release; list.PreviewMouseRightButtonDown += (_, e) => { var x = At(e); if (x == null) list.UnselectAll(); else if (!list.SelectedItems.Contains(x)) list.SelectedItem = x; list.Focus(); };
         list.MouseRightButtonUp += (_, _) => Menu(); list.DragOver += Over; list.Drop += Dropped; PreviewKeyDown += Keys_;
-        PreviewMouseWheel += (_, e) => { if (Keyboard.Modifiers != ModifierKeys.Control) return; e.Handled = true; Sized(Box_ + Math.Sign(e.Delta) * (photos ? 24 : 12)); };
+        PreviewMouseWheel += (_, e) => { if (Keyboard.Modifiers != ModifierKeys.Control) return; e.Handled = true; Wheel(Math.Sign(e.Delta)); };
         PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) Step(tab.Back, tab.Fwd); else if (e.ChangedButton == MouseButton.XButton2) Step(tab.Fwd, tab.Back); };
         later.Tick += (_, _) => { later.Stop(); Save(); }; refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; refresh.Tick += (_, _) => { refresh.Stop(); _ = Load(false); };
         SizeChanged += (_, _) => Info();
@@ -225,7 +225,7 @@ public partial class FilesWindow : Window
     void Under(bool order = true)
     {
         if (closing || hwnd == IntPtr.Zero || Cfg.FilesGlass != "Clear") return; if (!SN.IsWindowVisible(hwnd) || SN.IsIconic(hwnd) || Cloaked) { if (under?.IsVisible == true) under.Hide(); return; }
-        if (SN.DwmGetWindowAttribute(hwnd, 9, out var r, 16) != 0) return; if (under == null) { under = new GlassBackdrop { Topmost = false, Below = hwnd, Title = "NovaDock – szkło" }; under.Show(); under.SetKind(false); } else if (!under.IsVisible) { under.Show(); order = true; }
+        if (SN.DwmGetWindowAttribute(hwnd, 9, out var r, 16) != 0) return; if (under == null) { under = new GlassBackdrop { Topmost = false, Below = hwnd, SystemCorners = true, Title = "NovaDock – szkło" }; under.Show(); under.SetKind(false); } else if (!under.IsVisible) { under.Show(); order = true; }
         if (order) under.Reset(); int e = SN.IsZoomed(hwnd) ? 0 : 1; under.Place(new Rect(r.L + e, r.T + e, Math.Max(2, r.R - r.L - 2 * e), Math.Max(2, r.B - r.T - 2 * e)), SN.IsZoomed(hwnd) ? 0 : 8 * SN.Dpi); look.Stop(); look.Start();
     }
     IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done)
@@ -504,7 +504,7 @@ public partial class FilesWindow : Window
         else
         {
             bool real = !Cur.EndsWith(':'); A(cm, "Nowy folder", NewFolder, real); A(cm, "Wklej", () => _ = FileOps.Paste(hwnd, Cur), real && FileOps.CanPaste()); cm.Items.Add(new Separator()); var so = A(cm, "Sortuj według", null); foreach (var (t, k) in new[] { ("Nazwa", "name"), ("Data", "date"), ("Rodzaj", "kind"), ("Rozmiar", "size") }) A(so, t, () => SortBy(k), true, sort == k);
-            A(cm, "Lista", () => { Cfg.FilesList = !Cfg.FilesList; Look(); Save(); }, true, Cfg.FilesList); A(cm, "Pokaż ukryte pliki (Ctrl+H)", HiddenToo, true, Cfg.FilesHidden); A(cm, "Suwak wielkości w każdym folderze", () => { Cfg.FilesSlider = !Cfg.FilesSlider; Save(); Slide(); }, true, Cfg.FilesSlider); A(cm, "Odśwież", () => _ = Load(false)); cm.Items.Add(new Separator());
+            A(cm, "Lista", () => { Cfg.FilesList = !Cfg.FilesList; Look(); Save(); }, true, Cfg.FilesList); A(cm, "Pokaż ukryte pliki (Ctrl+H)", HiddenToo, true, Cfg.FilesHidden); A(cm, "Odśwież", () => _ = Load(false)); cm.Items.Add(new Separator());
             A(cm, "Otwórz w terminalu", () => { try { Process.Start(new ProcessStartInfo("wt.exe", $"-d \"{Cur.TrimEnd('\\')}\\.\"") { UseShellExecute = true }); } catch { Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = Cur }); } }, real); A(cm, "Otwórz w Eksploratorze Windows", () => FileHandler.Windows(real ? $"\"{Cur}\"" : "shell:MyComputerFolder")); if (real) A(cm, "Właściwości folderu", () => NativeMenu.Properties(Cur, hwnd));
         }
         cm.PlacementTarget = list; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; cm.IsOpen = true;

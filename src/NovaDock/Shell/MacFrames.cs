@@ -62,16 +62,16 @@ sealed class MacFrames : IDisposable
     sealed class Pane : WF.NativeWindow
     {
         Rectangle at; int round = -1; bool shown;
-        public Pane() { CreateHandle(new WF.CreateParams { Caption = "NovaDock – szkło", Style = unchecked((int)0x80000000), ExStyle = 0x80 | 0x08000000 | 0x20 | 0x200000 }); int one = 1; SN.DwmSetWindowAttribute(Handle, 3, ref one, 4); SN.DwmSetWindowAttribute(Handle, 33, ref one, 4); SN.Blur(Handle, true); }
+        public Pane() { CreateHandle(new WF.CreateParams { Caption = "NovaDock – szkło", Style = unchecked((int)0x80000000), ExStyle = 0x80 | 0x08000000 | 0x20 | 0x200000 }); int one = 1; SN.DwmSetWindowAttribute(Handle, 3, ref one, 4); int none = -2; SN.DwmSetWindowAttribute(Handle, 34, ref none, 4); SN.Blur(Handle, true); }
         public void Put(IntPtr over, Rectangle r, int corner)
         {
-            if (r.Size != at.Size || corner != round) SetWindowRgn(Handle, corner == 0 ? IntPtr.Zero : CreateRoundRectRgn(0, 0, r.Width + 1, r.Height + 1, corner * 2, corner * 2), false); bool order = !shown || GetWindow(over, 2) != Handle; if (!order && r == at && corner == round) return;
+            if (corner != round) { int c = corner == 0 ? 1 : 2; SN.DwmSetWindowAttribute(Handle, 33, ref c, 4); } bool order = !shown || GetWindow(over, 2) != Handle; if (!order && r == at && corner == round) return; // Windows rounds the blur itself; it does not cut it to a region
             SN.SetWindowPos(Handle, order ? over : IntPtr.Zero, r.X, r.Y, r.Width, r.Height, 0x0010 | 0x0200 | 0x0040 | (order ? 0 : 0x0004)); at = r; round = corner; shown = true;
         }
         public void Hide() { if (shown) SN.ShowWindow(Handle, 0); shown = false; }
         protected override void WndProc(ref WF.Message m) { if (m.Msg == 0x84) { m.Result = (IntPtr)(-1); return; } base.WndProc(ref m); }
     }
-    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int a, int b, int c, int d, int w, int h); [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr r, bool draw); [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr h, int i);
+    [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr h, int i);
 
     const string Painted = "NovaDock.Frame", Pushed = "NovaDock.Push";
     /// <summary>Gives a window back the height it lent to our bar.</summary>
@@ -126,7 +126,7 @@ sealed class MacFrames : IDisposable
         if (obj != 0 || child != 0 || h == IntPtr.Zero) { if (ev == 0x8004) Order(); return; }
         if (ev == 0x0003)
         {
-            var old = front; front = h; if (skins.TryGetValue(old, out var o)) o.Update(false); if (skins.TryGetValue(h, out var n)) { n.Update(true); Tint(n); } else Meet(h, 200); Order(); return;
+            var old = front; front = h; if (skins.TryGetValue(old, out var o)) { o.Update(false); Edge(o); } if (skins.TryGetValue(h, out var fresh)) Edge(fresh); if (skins.TryGetValue(h, out var n)) { n.Update(true); Tint(n); } else Meet(h, 200); Order(); return;
         }
         if (ev == 0x8001) { Drop(h); return; }
         if (ev == 0x8004) { Order(); return; }
@@ -140,12 +140,13 @@ sealed class MacFrames : IDisposable
     }
     async void Later(Skin s) { await Task.Delay(220); if (skins.TryGetValue(s.H, out var n) && n == s) { s.Learn(); s.Update(s.H == front); } }
     async void Tint(Skin s) { foreach (int ms in new[] { 130, 500 }) { await Task.Delay(ms); if (front != s.H || !skins.TryGetValue(s.H, out var n) || n != s) return; if (s.Sample()) s.Update(true); } } // a title bar changes its colour when the window becomes active
+    async void Edge(Skin s) { foreach (int ms in new[] { 0, 60, 300 }) { if (ms > 0) await Task.Delay(ms); if (!skins.TryGetValue(s.H, out var n) || n != s) return; s.Edge(); } } // Chromium and Electron put the border line back whenever a window becomes active or stops being it
     void Order() { foreach (var s in skins.Values) s.Order(); }
     void Hover() { if (!SN.GetCursorPos(out var p)) return; foreach (var s in skins.Values) s.Hover(p); }
     void Check()
     {
         bool d = SN.SystemDark(); bool turned = d != dark; dark = d;
-        foreach (var s in skins.Values.ToList()) if (!SN.IsWindow(s.H)) Drop(s.H); else { if (turned) s.Stale(); if (s.H == front) s.Sample(); s.Update(s.H == front); s.Order(); }
+        foreach (var s in skins.Values.ToList()) if (!SN.IsWindow(s.H)) Drop(s.H); else { if (turned) s.Stale(); if (s.H == front) s.Sample(); s.Edge(); s.Update(s.H == front); s.Order(); }
     }
 
     // ---------- one window ----------
@@ -269,6 +270,7 @@ sealed class MacFrames : IDisposable
             row = r; col = c; tinted = true; lightBack = r[0].GetBrightness() > 0.5f; drawn = default; return true;
         }
         static bool WinUI(IntPtr h) { var b = new StringBuilder(64); GetClassName(h, b, 64); return b.ToString() is "CabinetWClass" or "ApplicationFrameWindow" or "WinUIDesktopWin32WindowClass" || FindWindowEx(h, IntPtr.Zero, "InputNonClientPointerSource", null) != IntPtr.Zero; }
+        public void Edge() { if (kind == Kind.Strip && painted) Border(H); }
         public void Stale() { drawn = default; if (painted && kind == Kind.Std) Colours(H, true, dark); }
 
         /// <summary>True when the window was maximised, restored or got another kind of frame.</summary>
