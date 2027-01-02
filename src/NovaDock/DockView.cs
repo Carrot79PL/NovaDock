@@ -76,6 +76,8 @@ public class DockView : FrameworkElement
     public double WinShift;   // how far the window is pushed toward its screen edge (negative = raised)
     bool oldShiftHidden;
     public double Lift, LiftTarget; // raise above a visible taskbar (animated, window itself does not move)
+    bool calm; /// <summary>No wave and no names while the Start menu stands right above the icons.</summary>
+    public bool Calm { get => calm; set { if (calm == value) return; calm = value; Kick(); InvalidateVisual(); } }
     public bool IsHovering => hover || dragging || externalDrag || pressSlot != null;
     Slot notifiedHover;
 
@@ -173,7 +175,7 @@ public class DockView : FrameworkElement
         if (t - lastT < 0.002) return; // only drops duplicate callbacks; every display refresh gets a frame (179 Hz screens too)
         double dt = Math.Clamp(t - lastT, 0, 0.05) * Math.Clamp(Cfg.AnimSpeed, 0.2, 4);
         lastT = t;
-        double target = (hover || dragging || externalDrag) ? 1 : 0;
+        double target = (hover && !Calm || dragging || externalDrag) ? 1 : 0;
         strength += (target - strength) * (1 - Math.Exp(-dt * 13));
         if (mouseA >= 0) smoothA += (mouseA - smoothA) * (1 - Math.Exp(-dt * 28));
         bool playing = play.Running; play.Step(dt / Math.Clamp(Cfg.AnimSpeed, 0.2, 4)); if (!play.Showing && play.Left < 0.15) BarAway = true; // the bar follows the last icons
@@ -556,7 +558,7 @@ public class DockView : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         var p = e.GetPosition(this);
-        pressSlot = SlotAt(p); pressPt = p;
+        host.NotePress(); pressSlot = SlotAt(p); pressPt = p;
         if (pressSlot != null) CaptureMouse();
         e.Handled = true;
     }

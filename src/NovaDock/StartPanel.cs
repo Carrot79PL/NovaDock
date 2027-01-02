@@ -88,13 +88,15 @@ static class StartApps
 /// </summary>
 public sealed class StartPanel : Window
 {
-    const double W = 704, TopH = 62, LowH = 50, Gap = 14, Ms = 320, BackMs = 240;
+    const double W = 704, TopH = 62, LowH = 50, Gap = 10, Ms = 320, BackMs = 240;
     readonly Border card; readonly TextBox query; readonly TextBlock hint, none; readonly ListBox list; readonly Border thumb; readonly MatrixTransform way = new(); readonly ObservableCollection<StartApp> shown = new(); TilePanel tiles; ScrollViewer scroll;
     readonly Func<Rect> icon; readonly IntPtr dock; readonly double s, radius; readonly bool motion, glassy; readonly DockConfig cfg; readonly Rect place; GlassBackdrop glass; readonly List<Rect> trail = new(); IntPtr hwnd;
     readonly Stopwatch clock = new(); bool closing, running; double at, from, gone; int frames; TimeSpan seen = TimeSpan.MinValue; internal static bool Stay; internal readonly List<double> Beats = new(); internal bool Settled => !running;
 
+    /// <summary>It is on its way back: the dock may move again.</summary>
+    public event Action Leaving;
     /// <param name="icon">where the icon is now, in pixels of the screen</param>
-    public StartPanel(DockConfig cfg, Func<Rect> icon, string edge, double scale, IntPtr dock, bool motion)
+    public StartPanel(DockConfig cfg, Func<Rect> icon, string edge, double scale, IntPtr dock, bool motion, Rect bar = default)
     {
         this.cfg = cfg; this.icon = icon; this.dock = dock; this.motion = motion; s = scale; var look = new ContextMenu(); DockWindow.StyleMenu(look, cfg); var R = look.Resources; // one look for all menus
         glassy = R["MenuShadow"] == null; radius = ((CornerRadius)R["MenuRadius"]).TopLeft; var ink = ((SolidColorBrush)R["MenuFg"]).Color; Brush Ink(byte a) { var b = new SolidColorBrush(Color.FromArgb(a, ink.R, ink.G, ink.B)); b.Freeze(); return b; }
@@ -102,6 +104,7 @@ public sealed class StartPanel : Window
 
         // where it stands: beside the icon, inside the screen
         var a = icon(); var scr = System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle((int)a.X, (int)a.Y, Math.Max(1, (int)a.Width), Math.Max(1, (int)a.Height))).Bounds; var sc = new Rect(scr.X / s, scr.Y / s, scr.Width / s, scr.Height / s); var i = new Rect(a.X / s, a.Y / s, a.Width / s, a.Height / s);
+        if (bar.Width > 1) { var q = new Rect(bar.X / s, bar.Y / s, bar.Width / s, bar.Height / s); i = edge is "Left" or "Right" ? new Rect(q.X, i.Y, q.Width, i.Height) : new Rect(i.X, q.Y, i.Width, q.Height); } // beside the bar at rest, not beside an icon that the wave has made larger
         double room = edge switch { "Top" => sc.Bottom - i.Bottom - Gap - 40, "Left" or "Right" => sc.Height - 80, _ => i.Top - Gap - sc.Top - 40 }, h = Math.Clamp(room, 300, TopH + LowH + 112 * 4.5), x = i.X + i.Width / 2 - W / 2, y;
         switch (edge) { case "Top": y = i.Bottom + Gap; break; case "Left": x = i.Right + Gap; y = i.Y + i.Height / 2 - h / 2; break; case "Right": x = i.Left - Gap - W; y = i.Y + i.Height / 2 - h / 2; break; default: y = i.Top - Gap - h; break; }
         place = new Rect(Math.Round(Math.Clamp(x, sc.Left + 8, Math.Max(sc.Left + 8, sc.Right - W - 8)) * s) / s, Math.Round(Math.Clamp(y, sc.Top + 8, Math.Max(sc.Top + 8, sc.Bottom - h - 8)) * s) / s, W, Math.Round(h * s) / s);
@@ -148,13 +151,13 @@ public sealed class StartPanel : Window
             Start();
         };
         Deactivated += (_, _) => { if (!Stay) Back(); }; PreviewKeyDown += Keys_;
-        Closed += (_, _) => { StartApps.Changed -= Came; CompositionTarget.Rendering -= Step; glass?.Dispose(); glass = null; };
+        Closed += (_, _) => { if (!closing) Leaving?.Invoke(); StartApps.Changed -= Came; CompositionTarget.Rendering -= Step; glass?.Dispose(); glass = null; };
     }
 
     // ---------- the way out of the icon and back ----------
     void Start() { from = at; gone = 0; frames = 0; clock.Restart(); card.CacheMode = new BitmapCache(s) { EnableClearType = false }; if (!running) { running = true; CompositionTarget.Rendering += Step; } Step(null, null); }
     /// <summary>Back into the icon, from wherever it is, and gone.</summary>
-    public void Back() { if (closing) return; closing = true; if (hwnd == IntPtr.Zero || !IsVisible) { Close(); return; } card.IsHitTestVisible = false; Start(); }
+    public void Back() { if (closing) return; closing = true; Leaving?.Invoke(); if (hwnd == IntPtr.Zero || !IsVisible) { Close(); return; } card.IsHitTestVisible = false; Start(); }
 
     void Step(object o, EventArgs e)
     {
