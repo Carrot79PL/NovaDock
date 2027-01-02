@@ -55,13 +55,23 @@ static class FolderColor
 /// </summary>
 static class FolderView
 {
-    const string Stream = ":NovaDock.View";
+    const string Stream = ":NovaDock.View", Wide = ":NovaDock.Window"; // Wide: how large its window was left, "1180x760"
     static bool Own(string p) => p != null && p.Length > 3 && !p.EndsWith(':') && !p.StartsWith("::");
     public static (double size, bool list)? Get(string path, ShellConfig cfg)
     {
         string s = null; try { if (Own(path) && File.Exists(path.TrimEnd('\\') + Stream)) s = File.ReadAllText(path.TrimEnd('\\') + Stream); } catch { }
         if (s == null) lock (cfg.FilesViews) cfg.FilesViews.TryGetValue(Key(path), out s); if (s == null) return null;
         var w = s.Trim().Split(' '); return double.TryParse(w[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1000 ? (v, w.Length > 1 && w[1] == "list") : null;
+    }
+    public static System.Windows.Size? Window(string path, ShellConfig cfg)
+    {
+        string s = null; try { if (Own(path) && File.Exists(path.TrimEnd('\\') + Wide)) s = File.ReadAllText(path.TrimEnd('\\') + Wide); } catch { } if (s == null) lock (cfg.FilesViews) cfg.FilesViews.TryGetValue(Key(path) + Wide, out s);
+        var w = s?.Trim().Split('x'); return w?.Length == 2 && int.TryParse(w[0], out int a) && int.TryParse(w[1], out int b) && a is > 200 and < 20000 && b is > 200 and < 20000 ? new(a, b) : null;
+    }
+    /// <returns>as Set</returns>
+    public static bool SetWindow(string path, double w, double h, ShellConfig cfg)
+    {
+        var s = $"{w:0}x{h:0}"; if (Own(path)) try { Write(path.TrimEnd('\\'), s, Wide); lock (cfg.FilesViews) return cfg.FilesViews.Remove(Key(path) + Wide); } catch { } lock (cfg.FilesViews) cfg.FilesViews[Key(path) + Wide] = s; return true;
     }
     /// <returns>true when it went into the settings, which then have to be saved</returns>
     public static bool Set(string path, double size, bool list, ShellConfig cfg)
@@ -71,10 +81,10 @@ static class FolderView
         lock (cfg.FilesViews) { if (cfg.FilesViews.Count > 300) cfg.FilesViews.Clear(); cfg.FilesViews[Key(path)] = s; } return true;
     }
     static string Key(string p) => (p.Length > 3 ? p.TrimEnd('\\') : p).ToLowerInvariant();
-    static void Write(string path, string s)
+    static void Write(string path, string s, string stream = Stream)
     {
         var d = new DirectoryInfo(path); var at = d.LastWriteTimeUtc; var was = d.Attributes; bool mark = (was & FileAttributes.ReadOnly) != 0; if (mark) d.Attributes = was & ~FileAttributes.ReadOnly; // the mark of a coloured folder refuses changes of its streams
-        try { File.WriteAllText(path + Stream, s); } finally { if (mark) d.Attributes = was; try { d.LastWriteTimeUtc = at; } catch { } } // not a change of the content
+        try { File.WriteAllText(path + stream, s); } finally { if (mark) d.Attributes = was; try { d.LastWriteTimeUtc = at; } catch { } } // not a change of the content
     }
 }
 

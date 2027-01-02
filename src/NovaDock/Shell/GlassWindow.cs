@@ -90,10 +90,12 @@ public abstract class GlassWindow : Window
         if (SN.DwmGetWindowAttribute(hwnd, 9, out var r, 16) != 0) return; if (under == null) { under = new GlassBackdrop { Topmost = false, Below = hwnd, SystemCorners = true, Title = "NovaDock – szkło" }; under.Show(); under.SetKind(false); } else if (!under.IsVisible) { under.Show(); order = true; }
         if (order) under.Reset(); int e = SN.IsZoomed(hwnd) ? 0 : 1; under.Place(new Rect(r.L + e, r.T + e, Math.Max(2, r.R - r.L - 2 * e), Math.Max(2, r.B - r.T - 2 * e)), SN.IsZoomed(hwnd) ? 0 : 8 * SN.Dpi); look.Stop(); look.Start();
     }
+    protected virtual void Resized() { }
     protected IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done)
     {
         if (m == 0x86 && w == IntPtr.Zero) { done = true; return SN.DefWindowProc(h, m, (IntPtr)1, l); } // glass stays glass when another window is active
         if (m == 0x47) Under((System.Runtime.InteropServices.Marshal.ReadInt32(l, IntPtr.Size * 2 + 16) & 4) == 0); // moved, sized, or another place in the pile of windows
+        if (m == 0x232) Resized(); // the mouse let go after moving or sizing
         if (m == 0xA3 && w == (IntPtr)2 && (ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip)) { done = true; WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; } // double click on the bar
         return IntPtr.Zero;
     }

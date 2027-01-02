@@ -74,8 +74,13 @@ static partial class ShellTest
     static long Vram() { try { using var c = new System.Management.ManagementObjectSearcher($"SELECT Name, DedicatedUsage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory"); long s = 0; foreach (var o in c.Get()) if (((string)o["Name"]).StartsWith($"pid_{Environment.ProcessId}_")) s += Convert.ToInt64(o["DedicatedUsage"]); return s; } catch { return 0; } }
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t); [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetLayeredWindowAttributes")] static extern bool GetLayered(IntPtr h, out int k, out byte a, out int f);
     /// <summary>Where the windows of many folders go.</summary>
-    static Task Steps()
+    static async Task Steps()
     {
+        FilesApp.Cfg = new ShellConfig(); FilesApp.Dir ??= dir; var one = Directory.CreateDirectory(Path.Combine(dir, "rozmiar")).FullName; var two = Directory.CreateDirectory(Path.Combine(dir, "inny")).FullName; foreach (var x in new[] { one, two }) File.Delete(x + ":NovaDock.Window"); var date = Directory.GetLastWriteTimeUtc(one);
+        FilesWindow Win_(string p) { var w = new FilesWindow(p) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 }; w.Show(); return w; }
+        var a = Win_(one); await Task.Delay(500); Want(a.Width == 1180 && a.Height == 760, "a folder never sized opens as before"); a.TestResized(); Want(!File.Exists(one + ":NovaDock.Window"), "only moved: nothing is written"); a.Width = 900; a.Height = 620; await Task.Delay(100); a.TestResized(); a.Close(); Want(File.ReadAllText(one + ":NovaDock.Window") == "900x620" && Directory.GetLastWriteTimeUtc(one) == date, "its size is kept with the folder, the date stays");
+        a = Win_(one); var b = Win_(two); await Task.Delay(300); Want(a.Width == 900 && a.Height == 620 && b.Width == 1180, "the folder opens in its size, another one does not"); b.Close(); b = Win_("select:" + Path.Combine(one, "x.txt")); Want(b.Width == 900, "also from \"show in folder\""); a.Close(); b.Close();
+        a = Win_("pc:"); a.Width = 1000; await Task.Delay(100); a.TestResized(); a.Close(); b = Win_("pc:"); Want(b.Width == 1000 && FilesApp.Cfg.FilesViews.Count == 1, "places that are no folders are remembered in the settings"); b.Close();
         foreach (var (n, area, size) in new[] { ("4K at 150 %", new Rect(0, 34, 2560, 1310), new Size(1180, 760)), ("full HD", new Rect(0, 34, 1920, 950), new Size(1180, 760)), ("second screen, small", new Rect(-1366, 0, 1366, 700), new Size(1180, 760)) })
         {
             var open = new List<Rect>(); for (int i = 0; i < 14; i++) open.Add(new Rect(FilesWindow.Next(open, area, size), size)); Log($"{n}: " + string.Join(" ", open.Select(r => $"{r.X:0},{r.Y:0}")));
@@ -83,7 +88,6 @@ static partial class ShellTest
             if (area.Height > size.Height) { int same = 0; for (int i = 0; i < open.Count; i++) for (int j = 0; j < i; j++) if (Math.Abs(open[i].X - open[j].X) < 15 && Math.Abs(open[i].Y - open[j].Y) < 15) same++; Want(same == 0, $"{n}: no two in the same place"); Want(open[1].X - open[0].X == FilesWindow.StepX && open[1].Y - open[0].Y == FilesWindow.StepY, $"{n}: the second is one step further"); }
             if (open.Count > 3) { var left = open.Take(3).ToList(); left.RemoveAt(0); Want(Math.Abs(FilesWindow.Next(left, area, size).X - open[0].X) < 1, $"{n}: when the middle is free again, it is used first"); }
         }
-        return Task.CompletedTask;
     }
     /// <summary>A window of Nova Files of its own: out of an icon and back into it.</summary>
     static async Task FolderWindow(string cfg)

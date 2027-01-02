@@ -99,7 +99,7 @@ public partial class FilesWindow : GlassWindow
     /// <summary>"home:" start page, "pc:" drives, "select:FILE" folder of a file with the file selected, or a folder.</summary>
     public FilesWindow(string path)
     {
-        Title = "Nova Files"; Width = 1180; Height = 760; MinWidth = 720; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Step_(); Background = Brushes.Transparent;
+        Title = "Nova Files"; Width = 1180; Height = 760; MinWidth = 720; MinHeight = 420; if (FolderView.Window(path.StartsWith("select:") ? Path.GetDirectoryName(path[7..]) ?? "pc:" : path, Cfg) is { } z) { Width = Math.Max(MinWidth, z.Width); Height = Math.Max(MinHeight, z.Height); } left_ = new(Width, Height); WindowStartupLocation = WindowStartupLocation.CenterScreen; Step_(); Background = Brushes.Transparent;
         Frame(root, 66);
 
         root.Children.Add(tint);
