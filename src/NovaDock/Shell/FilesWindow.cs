@@ -98,7 +98,7 @@ public partial class FilesWindow : Window
     /// <summary>"home:" start page, "pc:" drives, "select:FILE" folder of a file with the file selected, or a folder.</summary>
     public FilesWindow(string path)
     {
-        Title = "Nova Files"; Width = 1180; Height = 760; MinWidth = 720; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Brushes.Transparent;
+        Title = "Nova Files"; Width = 1180; Height = 760; MinWidth = 720; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Step_(); Background = Brushes.Transparent;
         FontFamily = AppleFont.Ui; FontSize = 13; UseLayoutRounding = true;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/NovaDock;component/Shell/FilesTheme.xaml") });
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 66, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0) });

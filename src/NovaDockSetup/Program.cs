@@ -35,7 +35,7 @@ static class Program
                 if (!silent) MessageBox.Show("NovaDock został odinstalowany.", "NovaDock");
                 return 0;
             }
-            if (silent) { Install(desktop: true, autostart: true, launch: true, _ => { }); return 0; }
+            if (silent) { Install(desktop: true, autostart: true, launch: true, _ => { }); return NoUninstaller ? 3 : 0; } // 3: installed, but without uninstall.exe
             Application.Run(new SetupForm());
             return 0;
         }
@@ -47,6 +47,7 @@ static class Program
         }
     }
 
+    static bool NoUninstaller;
     internal static void Install(bool desktop, bool autostart, bool launch, Action<string> status)
     {
         status("Zamykanie działającego NovaDock…");
@@ -63,7 +64,8 @@ static class Program
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                 e.ExtractToFile(target, true);
             }
-        File.Copy(Environment.ProcessPath, Path.Combine(Dir, "uninstall.exe"), true);
+        // an antivirus may refuse this copy: the dock itself is in place by now and has to start all the same
+        NoUninstaller = false; try { File.Copy(Environment.ProcessPath, Path.Combine(Dir, "uninstall.exe"), true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { NoUninstaller = true; File.AppendAllText(Log, $"{DateTime.Now:s} uninstall.exe: {e.Message}\n"); }
 
         status("Tworzenie skrótów…");
         Shortcut(StartLnk);
@@ -89,7 +91,7 @@ static class Program
         Run(Exe, autostart ? "--autostart on" : "--autostart off");
 
         if (launch) { status("Uruchamianie…"); Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true, WorkingDirectory = Dir }); }
-        status("Gotowe.");
+        status(NoUninstaller ? "Gotowe, ale antywirus zablokował plik uninstall.exe." : "Gotowe.");
     }
 
     static void Uninstall()

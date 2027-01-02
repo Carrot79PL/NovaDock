@@ -52,6 +52,18 @@ static partial class ShellTest
         finally { foreach (var k in hooks) SN.UnhookWinEvent(k); foreach (var p in all) try { p.Kill(); } catch { } dock.Dispose(); }
     }
 
+    /// <summary>Where the windows of many folders go.</summary>
+    static Task Steps()
+    {
+        foreach (var (n, area, size) in new[] { ("4K at 150 %", new Rect(0, 34, 2560, 1310), new Size(1180, 760)), ("full HD", new Rect(0, 34, 1920, 950), new Size(1180, 760)), ("second screen, small", new Rect(-1366, 0, 1366, 700), new Size(1180, 760)) })
+        {
+            var open = new List<Rect>(); for (int i = 0; i < 14; i++) open.Add(new Rect(FilesWindow.Next(open, area, size), size)); Log($"{n}: " + string.Join(" ", open.Select(r => $"{r.X:0},{r.Y:0}")));
+            Want(Math.Abs(open[0].X + size.Width / 2 - area.X - area.Width / 2) < 1, $"{n}: the first is in the middle"); Want(open.All(r => r.X >= area.X && r.Y >= area.Y && r.X <= Math.Max(area.X, area.Right - size.Width) && r.Y <= Math.Max(area.Y, area.Bottom - size.Height)), $"{n}: all stay on the screen");
+            if (area.Height > size.Height) { int same = 0; for (int i = 0; i < open.Count; i++) for (int j = 0; j < i; j++) if (Math.Abs(open[i].X - open[j].X) < 15 && Math.Abs(open[i].Y - open[j].Y) < 15) same++; Want(same == 0, $"{n}: no two in the same place"); Want(open[1].X - open[0].X == FilesWindow.StepX && open[1].Y - open[0].Y == FilesWindow.StepY, $"{n}: the second is one step further"); }
+            if (open.Count > 3) { var left = open.Take(3).ToList(); left.RemoveAt(0); Want(Math.Abs(FilesWindow.Next(left, area, size).X - open[0].X) < 1, $"{n}: when the middle is free again, it is used first"); }
+        }
+        return Task.CompletedTask;
+    }
     /// <summary>A window of Nova Files of its own: out of an icon and back into it.</summary>
     static async Task FolderWindow(string cfg)
     {
