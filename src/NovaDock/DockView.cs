@@ -657,6 +657,17 @@ public class DockView : FrameworkElement
     }
 
     // ---------- test hook ----------
+    /// <summary>Test: the pointer goes there and back along the dock, 4 s each way, as if moved by hand.</summary>
+    public void Sweep()
+    {
+        var w = System.Diagnostics.Stopwatch.StartNew();
+        CompositionTarget.Rendering += (_, _) =>
+        {
+            double total = Slots.Sum(BaseW) + Math.Max(0, Slots.Count - 1) * Cfg.Spacing, f = 0.5 - 0.5 * Math.Cos(w.Elapsed.TotalSeconds * Math.PI / 4);
+            mouseA = BaseStart(total) + f * total; mouseD = Cfg.BottomMargin + Cfg.Padding + Cfg.IconSize / 2; hover = true; Kick();
+        };
+    }
+
     public void ForceHover(double fraction)
     {
         int n = Slots.Count;

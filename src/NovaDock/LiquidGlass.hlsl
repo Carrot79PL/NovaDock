@@ -15,12 +15,17 @@ cbuffer Glass : register(b0)
     float  RimLight;  // 0.24 in dark mode
     float4 Tint;      // rgb = 0.34, a = 0.22 in dark mode; light mode not measured yet
     float2 Offset;    // where the top left corner of the glass window lies in Screen
-    float2 Unused;
+    float  White;     // 0: ordinary colours; above 0 (HDR screen): linear light, where this much is the white of ordinary programs
+    float  Unused;
 };
 
 float4 corner(uint id : SV_VertexID) : SV_Position { return float4(id == 1 ? 3 : -1, id == 2 ? -3 : 1, 0, 1); } // one triangle over everything
 
-float3 Sharp(float2 p) { return Screen.SampleLevel(Linear, p / ScreenSize, 0).rgb; }
+float3 Sharp(float2 p)
+{
+    float3 c = Screen.SampleLevel(Linear, p / ScreenSize, 0).rgb; if (White <= 0) return c;
+    c = saturate(c / White); return lerp(1.055 * pow(max(c, 0.0031308), 1 / 2.4) - 0.055, c * 12.92, step(c, 0.0031308)); // back to the colours programs draw with
+}
 
 float4 main(float4 pos : SV_Position) : SV_Target
 {
@@ -57,4 +62,13 @@ float4 main(float4 pos : SV_Position) : SV_Target
     float cover = saturate(0.5 - dist);                              // smooth edge
     float line_ = saturate(1.5 - dist) * (1 - cover) * 0.65;         // thin dark line just outside
     return float4(saturate(col) * cover, cover + line_);             // premultiplied alpha
+}
+
+// Did the picture under the bar change? Drawn with a counter of pixels: the same ones are thrown away.
+Texture2D Before : register(t1);
+float4 differs(float4 pos : SV_Position) : SV_Target
+{
+    int3 p = int3(pos.xy, 0); float3 d = abs(Screen.Load(p).rgb - Before.Load(p).rgb);
+    if (max(d.r, max(d.g, d.b)) < 0.002) discard;
+    return 1;
 }

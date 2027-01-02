@@ -28,7 +28,8 @@ sealed class GlassLens : IDisposable
     // guarded by gate
     Rect bar = Rect.Empty; double radius, scale = 1; RawRect strip; bool stripMoved; float[] tint = { 0.34f, 0.34f, 0.34f, 0.22f }; float rim = 0.24f;
     ID3D11Device device; ID3D11DeviceContext context; IDXGIOutputDuplication copy; RawRect monitor;
-    ID3D11Texture2D picture; ID3D11ShaderResourceView view; bool filled, unsure; // unsure: the next new picture counts, whatever it says it changed
+    ID3D11Texture2D picture, spare, count; ID3D11ShaderResourceView view, spareView; ID3D11RenderTargetView countTo; ID3D11Query anyPixel; ID3D11PixelShader differs; bool filled, unsure; // unsure: the next new picture counts, whatever it says it changed
+    string name; float white = 1; long whiteAt; // HDR: how bright Windows shows the white of ordinary programs
     IDXGISwapChain1 chain; ID3D11RenderTargetView target; int chainW, chainH;
     IDCompositionDevice composition; IDCompositionTarget root; IDCompositionVisual visual;
     ID3D11VertexShader corner; ID3D11PixelShader glass; ID3D11Buffer values; ID3D11SamplerState sampler;
@@ -103,7 +104,7 @@ sealed class GlassLens : IDisposable
                 var res = c.AcquireNextFrame(200, out var info, out var frame);
                 if (res.Code == unchecked((int)0x887A0027)) continue; // nothing new
                 res.CheckError();
-                try { lock (gate) if (copy == c && (!filled || info.LastPresentTime != 0 && (unsure || Touched(c, info)))) { Take(frame); unsure = info.LastPresentTime == 0; Draw(); } }
+                try { lock (gate) if (copy == c && info.LastPresentTime != 0 && (!filled || unsure || Touched(c, info))) { bool first = !filled || unsure; Take(frame); unsure = false; if (first || Different()) Draw(); } } // no present time: an empty stand-in, black and in another format, that Windows gives first
                 finally { frame?.Dispose(); c.ReleaseFrame(); }
                 fails = 0; if (filled) Tell(true);
             }
@@ -146,10 +147,22 @@ sealed class GlassLens : IDisposable
                             Shaders();
                         }
                         using var o1 = output.QueryInterface<IDXGIOutput1>();
-                        copy = o1.DuplicateOutput(device); monitor = m; unsure = true; return;
+                        copy = Hdr(output) ?? o1.DuplicateOutput(device); monitor = m; unsure = true; name = d.DeviceName; white = SdrWhite.Of(name); whiteAt = Environment.TickCount64; return;
                     }
         throw new InvalidOperationException("monitor not found");
     }
+
+    /// <summary>An HDR screen in its own numbers: the ordinary way would cut everything brighter than white. null: not HDR, or not allowed.</summary>
+    IDXGIOutputDuplication Hdr(IDXGIOutput output)
+    {
+        try
+        {
+            using var o6 = output.QueryInterfaceOrNull<IDXGIOutput6>(); if (o6 == null || o6.Description1.ColorSpace != ColorSpaceType.RgbFullG2084NoneP2020) return null;
+            var was = SetThreadDpiAwarenessContext(-4); try { return o6.DuplicateOutput1(device, 0, new[] { Format.R16G16B16A16_Float }); } finally { SetThreadDpiAwarenessContext(was); }
+        }
+        catch { return null; }
+    }
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
 
     static string source;
     void Shaders()
@@ -157,6 +170,7 @@ sealed class GlassLens : IDisposable
         if (source == null) { using var s = typeof(GlassLens).Assembly.GetManifestResourceStream("LiquidGlass.hlsl"); using var r = new StreamReader(s); source = r.ReadToEnd(); }
         corner = device.CreateVertexShader(Compiler.Compile(source, "corner", "LiquidGlass.hlsl", "vs_5_0").Span);
         glass = device.CreatePixelShader(Compiler.Compile(source, "main", "LiquidGlass.hlsl", "ps_5_0").Span);
+        differs = device.CreatePixelShader(Compiler.Compile(source, "differs", "LiquidGlass.hlsl", "ps_5_0").Span); anyPixel = device.CreateQuery(QueryType.OcclusionPredicate);
         values = device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<Values>(), BindFlags.ConstantBuffer));
         sampler = device.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureAddressMode.Clamp));
     }
@@ -177,16 +191,37 @@ sealed class GlassLens : IDisposable
 
     void Take(IDXGIResource frame)
     {
+        if (Environment.TickCount64 - whiteAt > 3000) { whiteAt = Environment.TickCount64; white = SdrWhite.Of(name); } // the user may move the slider in the settings of Windows
         using var all = frame.QueryInterface<ID3D11Texture2D>(); var d = all.Description;
         int w = strip.Right - strip.Left, h = strip.Bottom - strip.Top;
+        if (picture != null && picture.Description.Format != d.Format) FreePicture();
         if (picture == null)
         {
-            picture = device.CreateTexture2D(new Texture2DDescription(d.Format, (uint)w, (uint)h, 1, 1, BindFlags.ShaderResource)); view = device.CreateShaderResourceView(picture);
+            var t2 = new Texture2DDescription(d.Format, (uint)w, (uint)h, 1, 1, BindFlags.ShaderResource);
+            picture = device.CreateTexture2D(t2); view = device.CreateShaderResourceView(picture); spare = device.CreateTexture2D(t2); spareView = device.CreateShaderResourceView(spare);
+            count = device.CreateTexture2D(new Texture2DDescription(Format.R8_UNorm, (uint)w, (uint)h, 1, 1, BindFlags.RenderTarget)); countTo = device.CreateRenderTargetView(count);
         }
         int l = Math.Max(strip.Left, monitor.Left), t = Math.Max(strip.Top, monitor.Top), r = Math.Min(strip.Right, monitor.Right), b = Math.Min(strip.Bottom, monitor.Bottom);
         if (r <= l || b <= t) throw new InvalidOperationException("the dock is on another monitor");
+        (picture, spare) = (spare, picture); (view, spareView) = (spareView, view); // the spare one keeps the picture before this
+        if (DumpAll != null) { Save(all, DumpAll); DumpAll = null; }
         context.CopySubresourceRegion(picture, 0, (uint)(l - strip.Left), (uint)(t - strip.Top), 0, all, 0, new Box(l - monitor.Left, t - monitor.Top, 0, r - monitor.Left, b - monitor.Top, 1));
         filled = true;
+    }
+
+    /// <summary>
+    /// Windows counts our own drawing, and that of the dock, as a change of the screen, although neither is in the picture.
+    /// Without this look at the pixels under the bar the glass would answer itself for ever, at the full rate of the screen.
+    /// </summary>
+    bool Different()
+    {
+        if (bar.IsEmpty) return false;
+        context.OMSetRenderTargets(countTo); context.RSSetViewport((float)Math.Max(0, bar.X - strip.Left - 1), (float)Math.Max(0, bar.Y - strip.Top - 1), (float)bar.Width + 2, (float)bar.Height + 2);
+        context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList); context.VSSetShader(corner); context.PSSetShader(differs); context.PSSetShaderResource(0, view); context.PSSetShaderResource(1, spareView);
+        context.Begin(anyPixel); context.Draw(3, 0); context.End(anyPixel); context.PSUnsetShaderResource(1); Compared++;
+        int any = 1; var w = System.Diagnostics.Stopwatch.StartNew();
+        unsafe { while (context.GetData(anyPixel, (IntPtr)(&any), 4, AsyncGetDataFlags.None).Code == 1) { if (w.ElapsedMilliseconds > 50) return true; Thread.Yield(); } }
+        return any != 0;
     }
 
     void Draw()
@@ -194,18 +229,51 @@ sealed class GlassLens : IDisposable
         if (device == null || !filled || bar.IsEmpty) return;
         int w = (int)bar.Width + 2 * Margin, h = (int)bar.Height + 2 * Margin;
         if (chain == null || w > chainW || h > chainH) Chain(Math.Max(w, strip.Right - strip.Left + 2 * Margin), Math.Max(h, chainH));
+        Paint(target, w, h);
+        chain.Present(0, PresentFlags.None).CheckError(); Drawn++;
+    }
+
+    void Paint(ID3D11RenderTargetView target, int w, int h)
+    {
         float x = (float)bar.X - strip.Left, y = (float)bar.Y - strip.Top, k = (float)scale;
         var v = new Values
         {
             L = x, T = y, R = x + (float)bar.Width, B = y + (float)bar.Height, W = strip.Right - strip.Left, H = strip.Bottom - strip.Top, Radius = Math.Max(1, (float)radius),
-            BendWidth = 13 * k, BendDepth = 27 * k, Blur = 0.5f * k, Scale = k, Rim = rim, Tr = tint[0], Tg = tint[1], Tb = tint[2], Ta = tint[3], Ox = x - Margin, Oy = y - Margin,
+            BendWidth = 13 * k, BendDepth = 27 * k, Blur = 0.5f * k, Scale = k, Rim = rim, Tr = tint[0], Tg = tint[1], Tb = tint[2], Ta = tint[3], Ox = x - Margin, Oy = y - Margin, White = picture.Description.Format == Format.R16G16B16A16_Float ? white : 0,
         };
         context.UpdateSubresource(in v, values);
         context.OMSetRenderTargets(target); context.ClearRenderTargetView(target, new Color4(0, 0, 0, 0)); context.RSSetViewport(0, 0, w, h);
         context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList); context.VSSetShader(corner); context.PSSetShader(glass);
         context.PSSetConstantBuffer(0, values); context.PSSetShaderResource(0, view); context.PSSetSampler(0, sampler);
         context.Draw(3, 0);
-        chain.Present(0, PresentFlags.None).CheckError();
+    }
+
+    /// <summary>Times drawn, for tests.</summary>
+    public int Drawn, Compared; public string DumpAll;
+
+    /// <summary>Test: what the glass sees and what it draws, as pictures. Screenshots cannot show either of them.</summary>
+    public void Dump(string seen, string made)
+    {
+        lock (gate)
+        {
+            if (device == null || !filled) { log("glass: nothing to dump"); return; }
+            Save(picture, seen); int w = (int)bar.Width + 2 * Margin, h = (int)bar.Height + 2 * Margin;
+            using var t = device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)w, (uint)h, 1, 1, BindFlags.RenderTarget)); using var rt = device.CreateRenderTargetView(t);
+            Paint(rt, w, h); Save(t, made); log($"glass: bar {bar} strip {strip.Left},{strip.Top},{strip.Right},{strip.Bottom} scale {scale} format {picture.Description.Format} drawn {Drawn} compared {Compared} white {white}");
+        }
+    }
+    void Save(ID3D11Texture2D t, string file)
+    {
+        var d = t.Description; d.Usage = ResourceUsage.Staging; d.BindFlags = BindFlags.None; d.CPUAccessFlags = CpuAccessFlags.Read; d.MiscFlags = ResourceOptionFlags.None;
+        using var s = device.CreateTexture2D(d); context.CopyResource(s, t); var m = context.Map(s, 0, MapMode.Read);
+        int w = (int)d.Width, h = (int)d.Height; var px = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+        {
+            var row = m.DataPointer + (int)(y * m.RowPitch); if (d.Format != Format.R16G16B16A16_Float) { Marshal.Copy(row, px, y * w * 4, w * 4); continue; }
+            for (int x = 0; x < w; x++) for (int c = 0; c < 4; c++) { double v = c == 3 ? 1 : Math.Clamp((double)BitConverter.Int16BitsToHalf(Marshal.ReadInt16(row, x * 8 + c * 2)) / white, 0, 1); px[(y * w + x) * 4 + (c == 3 ? 3 : 2 - c)] = (byte)Math.Round(255 * (c == 3 ? 1 : v <= 0.0031308 ? v * 12.92 : 1.055 * Math.Pow(v, 1 / 2.4) - 0.055)); }
+        }
+        context.Unmap(s, 0); var b = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32, null, px, w * 4);
+        var e = new System.Windows.Media.Imaging.PngBitmapEncoder(); e.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b)); using var f = File.Create(file); e.Save(f);
     }
 
     void Chain(int w, int h)
@@ -223,17 +291,17 @@ sealed class GlassLens : IDisposable
         using var back = chain.GetBuffer<ID3D11Texture2D>(0); target = device.CreateRenderTargetView(back); chainW = w; chainH = h;
     }
 
-    void FreePicture() { view?.Dispose(); picture?.Dispose(); view = null; picture = null; filled = false; }
+    void FreePicture() { view?.Dispose(); picture?.Dispose(); spareView?.Dispose(); spare?.Dispose(); countTo?.Dispose(); count?.Dispose(); view = spareView = null; picture = spare = count = null; countTo = null; filled = false; }
     void Free()
     {
         copy?.Dispose(); copy = null; FreePicture();
         target?.Dispose(); visual?.Dispose(); root?.Dispose(); composition?.Dispose(); chain?.Dispose(); target = null; visual = null; root = null; composition = null; chain = null; chainW = chainH = 0;
-        sampler?.Dispose(); values?.Dispose(); glass?.Dispose(); corner?.Dispose(); sampler = null; values = null; glass = null; corner = null;
+        anyPixel?.Dispose(); differs?.Dispose(); anyPixel = null; differs = null; sampler?.Dispose(); values?.Dispose(); glass?.Dispose(); corner?.Dispose(); sampler = null; values = null; glass = null; corner = null;
         context?.Dispose(); device?.Dispose(); context = null; device = null;
     }
 
     /// <summary>As the cbuffer in LiquidGlass.hlsl.</summary>
-    [StructLayout(LayoutKind.Sequential)] struct Values { public float L, T, R, B, W, H, Radius, BendWidth, BendDepth, Blur, Scale, Rim, Tr, Tg, Tb, Ta, Ox, Oy, U1, U2; }
+    [StructLayout(LayoutKind.Sequential)] struct Values { public float L, T, R, B, W, H, Radius, BendWidth, BendDepth, Blur, Scale, Rim, Tr, Tg, Tb, Ta, Ox, Oy, White, U; }
 
     // ---------- the window ----------
     delegate IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l);
