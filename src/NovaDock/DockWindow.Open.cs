@@ -15,7 +15,7 @@ public partial class DockWindow
     void InitOpen()
     {
         openTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => { openTimer.Stop(); RefreshOpen(); }, Dispatcher); openTimer.Stop();
-        Genie.RestoreAll(); if (IsMain) { Genie.Quiet(Motion); if (Motion) Genie.Warm(); var keep = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => { if (Motion) Genie.Quiet(true); }, Dispatcher); Closed += (_, _) => keep.Stop(); /* someone else, or the settings of Windows, may switch it on again: then both movements would be seen */ Closed += (_, _) => Genie.Quiet(false); } foreach (var w in OpenApps.All()) known.Add(w.Handle);
+        Genie.RestoreAll(); if (IsMain) { Genie.Quiet(Motion); if (Motion) Genie.Warm(); var keep = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => { if (Motion) Genie.Quiet(true); }, Dispatcher); Closed += (_, _) => keep.Stop(); /* someone else, or the settings of Windows, may switch it on again: then both movements would be seen */ Closed += (_, _) => Genie.Quiet(false); } foreach (var w in OpenApps.All()) { known.Add(w.Handle); if (IsMain) WindowHome.Old(w.Handle); }
         openCb = (_, ev, h, obj, child, _, _) => { if (obj == 0 && child == 0 && h != IntPtr.Zero) Moves(ev, h); if (obj == 0 && child == 0 && h != IntPtr.Zero && !openTimer.IsEnabled && Win.GetWindow(h, 4) == IntPtr.Zero) openTimer.Start(); };
         openHook = SN.SetWinEventHook(0x8001, 0x8003, IntPtr.Zero, openCb, 0, 0, 2); openHook2 = SN.SetWinEventHook(3, 3, IntPtr.Zero, openCb, 0, 0, 2); openHook3 = SN.SetWinEventHook(0x16, 0x16, IntPtr.Zero, openCb, 0, 0, 2); openHook4 = SN.SetWinEventHook(0x8018, 0x8018, IntPtr.Zero, openCb, 0, 0, 2); // destroyed, shown, hidden; in front; no longer cloaked
         Closed += (_, _) => { SN.UnhookWinEvent(openHook); SN.UnhookWinEvent(openHook2); SN.UnhookWinEvent(openHook3); SN.UnhookWinEvent(openHook4); }; RefreshOpen();
@@ -62,19 +62,25 @@ public partial class DockWindow
     static bool Motion => ShellHost.Cfg?.Motion == true;
     IntPtr Me => new System.Windows.Interop.WindowInteropHelper(this).Handle;
     /// <summary>The icon a window belongs to, in pixels; the middle of the dock when it has none.</summary>
-    System.Drawing.Rectangle IconOf(OpenApps.Win_ w)
+    System.Drawing.Rectangle IconOf(OpenApps.Win_ w, bool home = false)
     {
-        var s = w == null ? null : view.Slots.FirstOrDefault(x => x != line && (x.Temp ? w.Key.Equals(x.State as string, StringComparison.OrdinalIgnoreCase) : Same(KeyOf(x.Item), w))); var b = view.BarScreenRect(); var r = s != null ? view.ScreenRect(s) : new Rect(b.X + b.Width / 2 - b.Height / 2, b.Y, b.Height, b.Height); if (s != null) { var o = ShiftOffsetPx(); r.Offset(-o.X, -o.Y); }
+        if (home && (w.Key == OpenApps.Files || Explorer(w.Path)) && WindowHome.Tile(w.Handle) is (DockWindow d, DockItem it) && d.IsLoaded && d.view.Slots.FirstOrDefault(x => x.Item == it) is { } own) return d.Place(own);
+        return Place(w == null ? null : view.Slots.FirstOrDefault(x => x != line && (x.Temp ? w.Key.Equals(x.State as string, StringComparison.OrdinalIgnoreCase) : Same(KeyOf(x.Item), w))));
+    }
+    /// <summary>Where an icon is, in pixels; null: the middle of the dock.</summary>
+    System.Drawing.Rectangle Place(Slot s)
+    {
+        var b = view.BarScreenRect(); var r = s != null ? view.ScreenRect(s) : new Rect(b.X + b.Width / 2 - b.Height / 2, b.Y, b.Height, b.Height); if (s != null) { var o = ShiftOffsetPx(); r.Offset(-o.X, -o.Y); }
         if (wantHidden) { var e = FindScreen(Cfg.Monitor).Bounds; if (Cfg.Edge == "Bottom") r.Y = e.Bottom - 2; else if (Cfg.Edge == "Top") r.Y = e.Top - r.Height + 2; } return new System.Drawing.Rectangle((int)r.X, (int)r.Y, Math.Max(8, (int)r.Width), Math.Max(4, (int)r.Height));
     }
     void Moves(uint ev, IntPtr h)
     {
         if (ev == 0x8001) { known.Remove(h); if (IsMain) { Genie.Forget(h); WindowHome.Gone(h); } return; } if (!IsMain || ev is not (0x16 or 0x8002) || !Motion || gameHidden || Genie.Busy(h)) return;
         if (ev == 0x16) { if (OpenApps.One(h) is { } m && !m.Key.Equals("")) Genie.Minimise(h, IconOf(m), Me, Cfg.Edge); return; }
-        if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (n.Key == OpenApps.Files || Genie.Fits(h, n.Path)) { if (WindowHome.Claim(h, n.Path, n.Key == OpenApps.Files) is { } icon) Genie.Open(h, icon, Me, true); else Genie.Open(h, IconOf(n), Me); }
+        if (!known.Add(h)) return; if (OpenApps.One(h) is not { } n || SN.IsIconic(h)) { known.Remove(h); return; } if (n.Key == OpenApps.Files || Genie.Fits(h, n.Path)) { if (WindowHome.Claim(h, n.Path, n.Key == OpenApps.Files) is { } icon) Genie.Open(h, icon, Me, true); else Genie.Open(h, IconOf(n, true), Me); }
     }
     /// <summary>Where a window goes when it is closed: to the icon it was opened from, otherwise to its icon in the dock.</summary>
-    IntPtr WayBack(IntPtr h) { if (!Motion || gameHidden) return IntPtr.Zero; var w = OpenApps.One(h); if (w == null) { SN.GetWindowThreadProcessId(h, out int pid); if (!string.Equals(OpenApps.PathOf(pid), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero; w = new(h, "", OpenApps.Files, Environment.ProcessPath, null); } /* a window of Nova Files that is still cloaked */ return WindowHome.Pack(WindowHome.Find(h) ?? IconOf(w)); }
+    IntPtr WayBack(IntPtr h) { if (!Motion || gameHidden) return IntPtr.Zero; var w = OpenApps.One(h); if (w == null) { SN.GetWindowThreadProcessId(h, out int pid); if (!string.Equals(OpenApps.PathOf(pid), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero; w = new(h, "", OpenApps.Files, Environment.ProcessPath, null); } /* a window of Nova Files that is still cloaked */ return WindowHome.Pack(WindowHome.Find(h) ?? IconOf(w, true)); }
     void Bring(IntPtr h) { if (Motion && SN.IsIconic(h) && OpenApps.One(h) is { } w) Genie.Restore(h, IconOf(w), Me, Cfg.Edge); else Win.Activate(h); }
 
     bool ClickWindows(Slot s)

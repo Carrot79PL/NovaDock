@@ -121,7 +121,7 @@ public partial class DockWindow
     void ShowStack(Slot s, string path)
     {
         stackWin?.Close();
-        stackWin = new StackWindow(path, view.ScreenRect(s), Cfg.Edge);
+        stackWin = new StackWindow(path, view.ScreenRect(s), Cfg.Edge) { Opening = () => WindowHome.Forget((this, s.Item)) };
         stackWin.Closed += (_, _) => stackWin = null;
         stackWin.Show();
         stackWin.Activate();
@@ -313,7 +313,7 @@ public class PreviewWindow : Window
 /// <summary>Folder contents as a grid that opens from the dock; navigates into subfolders.</summary>
 public class StackWindow : Window
 {
-    readonly Stack<string> history = new();
+    public Action Opening; readonly Stack<string> history = new();
     readonly WrapPanel grid = new() { Width = 5 * 104 };
     readonly TextBlock title = new() { Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly Button back;
@@ -391,7 +391,7 @@ public class StackWindow : Window
             tile.MouseLeftButtonUp += (_, _) =>
             {
                 if (Directory.Exists(target)) { Populate(target, true); return; }
-                FileOps.Open(target, ShellHost.Cfg?.OwnFiles == true, ShellHost.Dir);
+                if (FileOps.FolderOf(target) != null) Opening?.Invoke(); else WindowHome.Forget(); FileOps.Open(target, ShellHost.Cfg?.OwnFiles == true, ShellHost.Dir);
                 Close();
             };
             grid.Children.Add(tile);

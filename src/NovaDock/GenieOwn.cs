@@ -11,6 +11,16 @@ namespace NovaDock;
 /// </summary>
 static partial class Genie
 {
+    /// <summary>Everything an opening needs, once, far outside the screen: the first window after the start would otherwise be hidden a moment too late and be seen for one picture.</summary>
+    static void Rehearse()
+    {
+        try
+        {
+            var r = new Rectangle(-32000, -32000, 80, 80); var w = new WF.NativeWindow(); w.CreateHandle(new WF.CreateParams { Caption = "NovaDock – próba", Style = unchecked((int)0x90000000), ExStyle = SN.WS_EX_TOOLWINDOW | SN.WS_EX_NOACTIVATE, X = r.X, Y = r.Y, Width = r.Width, Height = r.Height });
+            try { WindowHome.Claim(w.Handle, "", false); Hide(w.Handle); using (var s = new Stage(Now(w.Handle), Small(r, r), IntPtr.Zero)) { s.Cut(w.Handle, 1, true); s.One(Mix(r, r, 1), 255); DwmFlush(); } Give(w.Handle); } finally { w.DestroyHandle(); }
+        }
+        catch { }
+    }
     public static void Cloak(IntPtr h, bool on) { if (h != IntPtr.Zero) SN.Attr(h, 13, on ? 1 : 0); }
 
     /// <summary>The window is there, but cloaked. It grows out of the icon; whatever happens, it is shown.</summary>

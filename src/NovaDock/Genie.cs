@@ -82,7 +82,7 @@ static partial class Genie
     // ---------- with the photograph ----------
     static readonly Dictionary<IntPtr, GenieFilm.Picture> kept = new(); static readonly List<IntPtr> age = new(); const int Keep = 6; internal static string Note = "";
     /// <summary>So that the first movement does not wait for the graphics card.</summary>
-    public static void Warm() => Do(() => { try { GenieFilm.Ready(); var r = new Rectangle(0, 0, 64, 64); using var p = GenieFilm.Take(r, 4); var g = new GenieFilm(p, new Rectangle(-32000, -32000, 64, 64), new Rectangle(-32000, -31000, 8, 8), IntPtr.Zero, "Bottom", false); g.Play(1); GenieFilm.Pump(20); g.End(); } catch { GenieFilm.Lost(); } });
+    public static void Warm() => Do(() => { Rehearse(); try { GenieFilm.Ready(); var r = new Rectangle(0, 0, 64, 64); using var p = GenieFilm.Take(r, 4); var g = new GenieFilm(p, new Rectangle(-32000, -32000, 64, 64), new Rectangle(-32000, -31000, 8, 8), IntPtr.Zero, "Bottom", false); g.Play(1); GenieFilm.Pump(20); g.End(); } catch { GenieFilm.Lost(); } });
     public static void Forget(IntPtr h) { if (thread != null) Do(() => Drop(h)); }
     /// <summary>A game wants the memory of the graphics card for itself.</summary>
     public static void ForgetAll() { if (thread != null) Do(() => { foreach (var h in age.ToList()) Drop(h); }); }

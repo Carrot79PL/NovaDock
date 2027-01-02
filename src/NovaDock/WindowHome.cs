@@ -28,14 +28,24 @@ static class WindowHome
         }
         catch { }
     }
-    /// <summary>Something is opened from the dock or the Start menu: an older click does not count any more.</summary>
-    public static void Forget() { try { using var v = View(); v.Write(8, 0L); } catch { } }
+    /// <summary>Something is opened from the dock or the Start menu: an older click does not count any more. tile: the icon of the dock, which the next window of a folder belongs to.</summary>
+    public static void Forget(object tile = null) { clicked = tile; clickedAt = Environment.TickCount64; try { using var v = View(); v.Write(8, 0L); } catch { } }
 
     // ---------- in the dock ----------
     sealed record Home(Rectangle Icon, IntPtr From, Rectangle Then); static readonly Dictionary<IntPtr, Home> homes = new(); static long taken; static int takenBy;
     public static void Listen(IntPtr dock) { try { using var v = View(); v.Write(0, (long)dock); } catch { } }
     public static bool Asked(int msg) => msg == (int)Question;
-    public static void Gone(IntPtr h) => homes.Remove(h);
+    public static void Gone(IntPtr h) { homes.Remove(h); tiles.Remove(h); met.Remove(h); }
+
+    static object clicked; static long clickedAt; static readonly Dictionary<IntPtr, object> tiles = new(); static readonly HashSet<IntPtr> met = new();
+    /// <summary>A window that was there before the dock.</summary>
+    public static void Old(IntPtr h) => met.Add(h);
+    /// <summary>The icon of the dock a window of a folder was opened with. All folders are windows of one program, so the program alone would always lead to the icon of the files. Decided when the window is first asked about, which is when it opens.</summary>
+    public static object Tile(IntPtr h)
+    {
+        if (!met.Add(h)) return tiles.GetValueOrDefault(h); if (clicked == null || Environment.TickCount64 - clickedAt > 5000) return null;
+        try { using var v = View(); if (v.ReadInt64(8) != 0) return null; } catch { } var t = clicked; clicked = null; return tiles[h] = t; // a click on the desktop or in a folder came later
+    }
 
     /// <summary>A new window: the icon it was opened from a moment ago; null when it came from elsewhere.</summary>
     public static Rectangle? Claim(IntPtr h, string program, bool files)

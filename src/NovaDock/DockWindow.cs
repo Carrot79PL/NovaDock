@@ -299,8 +299,9 @@ public partial class DockWindow : Window
         if (ShellHost.Cfg.OwnFiles && !it.RunAsAdmin && !forceAdmin)
         {
             string folder = path == FileOps.ThisPC || psi.Arguments == "shell:MyComputerFolder" ? "pc:" : path == RecycleBin ? "bin:" : FileOps.Folder(path, psi.Arguments) ?? FileOps.FolderOf(path);
-            if (folder != null) { FileOps.StartFiles(folder, ShellHost.Dir); return; }
+            if (folder != null) { WindowHome.Forget((this, s.Item)); FileOps.StartFiles(folder, ShellHost.Dir); return; }
         }
+        if (Explorer(psi.FileName) || Directory.Exists(path) || FileOps.FolderOf(path) != null) WindowHome.Forget((this, s.Item));
         try { Process.Start(psi); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { } // UAC cancelled
         catch (Exception ex) { MessageBox.Show($"Nie można uruchomić:\n{path}\n\n{ex.Message}", "NovaDock", MessageBoxButton.OK, MessageBoxImage.Warning); }
