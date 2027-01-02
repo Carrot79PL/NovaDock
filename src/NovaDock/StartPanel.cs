@@ -18,7 +18,7 @@ public sealed class StartApp : INotifyPropertyChanged
 {
     public string Name { get; init; } public string Id { get; init; } internal string Plain; ImageSource img;
     public ImageSource Img { get => img; set { img = value; PropertyChanged?.Invoke(this, new(nameof(Img))); } }
-    public event PropertyChangedEventHandler PropertyChanged;
+    public event PropertyChangedEventHandler PropertyChanged; public override string ToString() => Name; // what a screen reader says
 }
 
 static class StartApps

@@ -101,7 +101,6 @@ public partial class DockWindow
         foreach (var s in view.Slots.Where(x => !x.Temp && WindowsOf(x).Count == 0).Take(3)) l.Add("IDLE " + s.Item.Label + ": " + All_(BuildMenu(s))); File.WriteAllLines(Path.Combine(store.Dir, "menu.log"), l);
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, int f, IntPtr e);
     StartPanel startWin; bool startOpen;
     /// <summary>A press on the dock takes the keyboard from the menu, which then goes back by itself; the click that ends that press must not open it again.</summary>
     public void NotePress() => startOpen = startWin != null;
@@ -114,7 +113,10 @@ public partial class DockWindow
             stackWin?.Close(); ClosePreview(); double k = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; Rect seen = view.ScreenRect(s);
             var w = startWin = new StartPanel(Cfg, () => view.Slots.Contains(s) ? seen = view.ScreenRect(s) : seen, Cfg.Edge, k, Me, Motion, view.BarScreenRect()); view.Calm = true; w.Leaving += () => view.Calm = false; w.Closed += (_, _) => { if (startWin == w) startWin = null; }; w.Show(); w.Activate();
         }
-        catch { var w = startWin; startWin = null; view.Calm = false; try { w?.Close(); } catch { } keybd_event(0x5B, 0, 0, IntPtr.Zero); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
+        catch { var w = startWin; startWin = null; view.Calm = false; try { w?.Close(); } catch { } WinKey.Original(); }
     }
+    static DockWindow StartDock => All.FirstOrDefault(d => d.HasStart && !d.gameHidden && !d.userHidden);
+    /// <summary>The Windows key: the same as a click on the Start icon.</summary>
+    static void StartKey() { if (StartDock is { } d && d.view.Slots.FirstOrDefault(s => s.Item.Widget == "Start") is { } s) { d.startOpen = false; d.StartMenu(s); } else WinKey.Original(); }
     public bool HasStart { get => Cfg.Items.Any(i => i.Widget == "Start"); set { if (value == HasStart) return; if (value) Cfg.Items.Insert(0, new DockItem { Label = "Start", Widget = "Start" }); else Cfg.Items.RemoveAll(i => i.Widget == "Start"); BuildSlots(); Changed(); } }
 }
