@@ -157,10 +157,10 @@ public partial class FilesWindow : Window
         list.MouseRightButtonUp += (_, _) => Menu(); list.DragOver += Over; list.Drop += Dropped; PreviewKeyDown += Keys_;
         PreviewMouseWheel += (_, e) => { if (Keyboard.Modifiers != ModifierKeys.Control) return; e.Handled = true; Wheel(Math.Sign(e.Delta)); };
         PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) Step(tab.Back, tab.Fwd); else if (e.ChangedButton == MouseButton.XButton2) Step(tab.Fwd, tab.Back); };
-        later.Tick += (_, _) => { later.Stop(); Save(); }; refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; refresh.Tick += (_, _) => { refresh.Stop(); _ = Load(false); };
+        later.Tick += (_, _) => Flush(); refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; refresh.Tick += (_, _) => { refresh.Stop(); _ = Load(false); };
         SizeChanged += (_, _) => Info();
         IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(() => Under()); Closing += (_, e) => { if (!e.Cancel) { closing = true; under?.Hide(); } };
-        Closed += (_, _) => { under?.Dispose(); look?.Stop(); if (cloakHook != IntPtr.Zero) SN.UnhookWinEvent(cloakHook); watch?.Dispose(); finding?.Cancel(); pulse.Stop(); Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Pref; }; Microsoft.Win32.SystemEvents.UserPreferenceChanged += Pref;
+        Closed += (_, _) => { Flush(); under?.Dispose(); look?.Stop(); if (cloakHook != IntPtr.Zero) SN.UnhookWinEvent(cloakHook); watch?.Dispose(); finding?.Cancel(); pulse.Stop(); Microsoft.Win32.SystemEvents.UserPreferenceChanged -= Pref; }; Microsoft.Win32.SystemEvents.UserPreferenceChanged += Pref;
         InitHome(); Colors_(); Look(); Side();
         if (path.StartsWith("select:")) { focusOn = path[7..]; path = Path.GetDirectoryName(focusOn) ?? "pc:"; }
         NewTab(Valid(path) ? path : "home:");
@@ -237,7 +237,7 @@ public partial class FilesWindow : Window
     }
     void Look()
     {
-        double s = Box_; bool l = Cfg.FilesList, pc = Cur == "pc:"; Resources["TileW"] = l ? 400.0 : pc ? Math.Max(190, s + 60) : photos ? s * 1.18 + 20 : s + 44; Resources["TileH"] = l ? 34.0 : s + (pc ? 88 : 54); Slide(); Resources["OneColumn"] = l;
+        double s = Box_; bool l = AsList, pc = Cur == "pc:"; Resources["TileW"] = l ? 400.0 : pc ? Math.Max(190, s + 60) : photos ? s * 1.18 + 20 : s + 44; Resources["TileH"] = l ? 34.0 : s + (pc ? 88 : 54); Slide(); Resources["OneColumn"] = l;
         list.ItemTemplate = (DataTemplate)FindResource(l ? "Row" : "Tile"); listHead.Visibility = l ? Visibility.Visible : Visibility.Collapsed; foreach (var e in all) { e.Box = s; e.All(); }
         foreach (var (b, on) in new[] { (asIcons, !l), (asList, l) }) Mark(b, on);
     }
@@ -245,7 +245,7 @@ public partial class FilesWindow : Window
     Border Group(params Border[] b) { var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 2, 0) }; foreach (var x in b) p.Children.Add(x); var c = Capsule(p); c.Cursor = Cursors.Arrow; c.Margin = new Thickness(0, 0, 8, 0); return c; }
     Border Pane(UIElement c, double r) { var b = new Border { Child = c, CornerRadius = new CornerRadius(r), BorderThickness = new Thickness(0.8) }; b.SetResourceReference(Border.BackgroundProperty, "Panel"); b.SetResourceReference(Border.BorderBrushProperty, "Spec"); return b; }
     static void Mark(Border b, bool on) { b.Tag = on; if (on) b.SetResourceReference(Border.BackgroundProperty, "On"); else b.Background = Brushes.Transparent; }
-    void SetView(bool l) { Cfg.FilesList = l; Look(); Save(); }
+    void SetView(bool l) { if (Cur == "home:") return; Keep(Box_, l); Look(); }
     Border Btn(string g, Action a, string tip)
     {
         var b = new Border { Width = 32, Height = 28, CornerRadius = new CornerRadius(14), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 1, 0), ToolTip = tip, Child = new TextBlock { Text = g, FontFamily = Glyphs, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
@@ -312,7 +312,7 @@ public partial class FilesWindow : Window
 
     void Enter(int dir)
     {
-        finding?.Cancel(); if (search.Text != "") search.Text = ""; Peek_Close(); Title = tab.Title + " – Nova Files"; title.Text = tab.Title; Tabs(); Crumbs(); ShowHome(Cur == "home:");
+        Flush(); finding?.Cancel(); if (search.Text != "") search.Text = ""; Peek_Close(); Title = tab.Title + " – Nova Files"; title.Text = tab.Title; Tabs(); Crumbs(); ShowHome(Cur == "home:");
         foreach (var b in side.Children.OfType<Border>()) if (Here(b)) b.SetResourceReference(Border.BackgroundProperty, "On"); else b.Background = Brushes.Transparent;
         back.Opacity = tab.Back.Count > 0 ? 1 : 0.3; fwd.Opacity = tab.Fwd.Count > 0 ? 1 : 0.3; up.Opacity = !Cur.EndsWith(':') ? 1 : 0.3;
         watch?.Dispose(); watch = null; BinBar();
@@ -323,11 +323,11 @@ public partial class FilesWindow : Window
     async Task Load(bool fresh, int dir = 0)
     {
         if (Cur == "home:") { load++; all = new(); entries.Clear(); empty.Text = ""; status.Text = ""; FillHome(fresh); return; }
-        int id = ++load; var where = Cur; string err = null; double box = Box_; List<FileEntry> got = new();
-        await Task.Run(() => { try { got = Read(where, box); } catch (UnauthorizedAccessException) { err = "Brak dostępu do tego folderu"; } catch (Exception e) { err = e.Message; } });
+        int id = ++load; var where = Cur; string err = null; double box = Box_; (double, bool)? view = null; List<FileEntry> got = new();
+        await Task.Run(() => { if (fresh) view = FolderView.Get(where, Cfg); try { got = Read(where, box); } catch (UnauthorizedAccessException) { err = "Brak dostępu do tego folderu"; } catch (Exception e) { err = e.Message; } });
         if (id != load || where != Cur) return;
         if (!fresh) { var old = all.ToDictionary(e => e.Path, StringComparer.OrdinalIgnoreCase); got = got.Select(e => old.TryGetValue(e.Path, out var o) && o.Modified == e.Modified && o.Size == e.Size && o.Free == e.Free && o.Hidden == e.Hidden && o.Name == e.Name ? o : e).ToList(); } // keeps thumbnails and selection
-        bool ph = Photos(where, got); all = got; if (ph != photos || fresh) { photos = ph; Look(); } if (fresh) { entries.Clear(); } Filter(); empty.Text = err ?? (all.Count == 0 ? where == "bin:" ? "Kosz jest pusty" : "Folder jest pusty" : "");
+        bool ph = Photos(where, got); all = got; if (ph != photos || fresh) { photos = ph; if (fresh) own = view; Look(); } if (fresh) { entries.Clear(); } Filter(); empty.Text = err ?? (all.Count == 0 ? where == "bin:" ? "Kosz jest pusty" : "Folder jest pusty" : "");
         if (fresh)
         {
             Panel_()?.Top(); var t = new TranslateTransform(dir * 26, dir == 0 ? 12 : 0); list.RenderTransform = t; var ease = new CubicEase { EasingMode = EasingMode.EaseOut }; var d = TimeSpan.FromMilliseconds(260);
@@ -467,7 +467,7 @@ public partial class FilesWindow : Window
             case Key.I when ctrl: ToggleInfo(); break; case Key.T when ctrl: NewTab("home:"); break; case Key.W when ctrl: CloseTab(tab); break; case Key.N when ctrl: new FilesWindow(Cur).Show(); break; case Key.N when Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift): NewFolder(); break;
             case Key.L when ctrl: EditAddress(); break; case Key.F when ctrl: search.Focus(); break; case Key.Tab when ctrl: tab = tabs[(tabs.IndexOf(tab) + 1) % tabs.Count]; Enter(0); break;
             case Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown when Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift && entries.Count > 0:
-                var tp = Panel_(); int i = list.SelectedIndex, n = Math.Max(1, tp?.PerRow ?? 1), page = tp?.PerPage ?? 1; if (Cfg.FilesList && k is Key.Left or Key.Right) return;
+                var tp = Panel_(); int i = list.SelectedIndex, n = Math.Max(1, tp?.PerRow ?? 1), page = tp?.PerPage ?? 1; if (AsList && k is Key.Left or Key.Right) return;
                 int to = Math.Clamp(i < 0 ? 0 : k switch { Key.Left => i - 1, Key.Right => i + 1, Key.Up => i - n < 0 ? i : i - n, Key.Down => i + n > entries.Count - 1 ? (i / n == (entries.Count - 1) / n ? i : entries.Count - 1) : i + n, Key.Home => 0, Key.End => entries.Count - 1, Key.PageUp => i - page, _ => i + page }, 0, entries.Count - 1);
                 if (Keyboard.Modifiers == ModifierKeys.Shift) { for (int j = Math.Min(i, to); j <= Math.Max(i, to); j++) if (j >= 0 && !list.SelectedItems.Contains(entries[j])) list.SelectedItems.Add(entries[j]); } else list.SelectedIndex = to; list.ScrollIntoView(entries[to]); break;
             default: return;
@@ -478,7 +478,7 @@ public partial class FilesWindow : Window
     internal void TestName(string n) { if (all.FirstOrDefault(e => e.Name == n) is { } x) Rename(x); }
     void Rename(FileEntry x)
     {
-        if (x.IsDrive || list.ItemContainerGenerator.ContainerFromItem(x) is not FrameworkElement c) return; var r = c.TransformToAncestor(root).TransformBounds(new Rect(c.RenderSize)); bool l = Cfg.FilesList;
+        if (x.IsDrive || list.ItemContainerGenerator.ContainerFromItem(x) is not FrameworkElement c) return; var r = c.TransformToAncestor(root).TransformBounds(new Rect(c.RenderSize)); bool l = AsList;
         var real = Path.GetFileName(x.Path); string ext = real != x.Name && !x.IsDir ? Path.GetExtension(real) : ""; var host = new Canvas();
         static IEnumerable<TextBlock> Words(DependencyObject o) { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var k = VisualTreeHelper.GetChild(o, i); if (k is TextBlock t) yield return t; foreach (var z in Words(k)) yield return z; } }
         if (Words(c).FirstOrDefault(t => t.Text == x.Name) is not { } old) return; var at = old.TransformToAncestor(root).TransformBounds(new Rect(old.RenderSize)); int dot = x.IsDir ? -1 : x.Name.LastIndexOf('.'); old.Visibility = Visibility.Hidden; root.Children.Add(host);
@@ -504,7 +504,7 @@ public partial class FilesWindow : Window
         else
         {
             bool real = !Cur.EndsWith(':'); A(cm, "Nowy folder", NewFolder, real); A(cm, "Wklej", () => _ = FileOps.Paste(hwnd, Cur), real && FileOps.CanPaste()); cm.Items.Add(new Separator()); var so = A(cm, "Sortuj według", null); foreach (var (t, k) in new[] { ("Nazwa", "name"), ("Data", "date"), ("Rodzaj", "kind"), ("Rozmiar", "size") }) A(so, t, () => SortBy(k), true, sort == k);
-            A(cm, "Lista", () => { Cfg.FilesList = !Cfg.FilesList; Look(); Save(); }, true, Cfg.FilesList); A(cm, "Pokaż ukryte pliki (Ctrl+H)", HiddenToo, true, Cfg.FilesHidden); A(cm, "Odśwież", () => _ = Load(false)); cm.Items.Add(new Separator());
+            A(cm, "Lista", () => SetView(!AsList), true, AsList); A(cm, "Pokaż ukryte pliki (Ctrl+H)", HiddenToo, true, Cfg.FilesHidden); A(cm, "Odśwież", () => _ = Load(false)); cm.Items.Add(new Separator());
             A(cm, "Otwórz w terminalu", () => { try { Process.Start(new ProcessStartInfo("wt.exe", $"-d \"{Cur.TrimEnd('\\')}\\.\"") { UseShellExecute = true }); } catch { Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = Cur }); } }, real); A(cm, "Otwórz w Eksploratorze Windows", () => FileHandler.Windows(real ? $"\"{Cur}\"" : "shell:MyComputerFolder")); if (real) A(cm, "Właściwości folderu", () => NativeMenu.Properties(Cur, hwnd));
         }
         cm.PlacementTarget = list; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; cm.IsOpen = true;

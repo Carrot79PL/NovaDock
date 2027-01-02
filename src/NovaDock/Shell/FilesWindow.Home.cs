@@ -41,7 +41,7 @@ public partial class FilesWindow
     static Brush Br(uint c) { var b = new SolidColorBrush(Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c)); b.Freeze(); return b; }
 
     void InitHome() { home.Content = widgets; pulse.Tick += (_, _) => { if (WindowState != WindowState.Minimized) everyPulse?.Invoke(); }; }
-    void ShowHome(bool on) { home.Visibility = on ? Visibility.Visible : Visibility.Collapsed; list.Visibility = on ? Visibility.Hidden : Visibility.Visible; listHead.Visibility = !on && Cfg.FilesList ? Visibility.Visible : Visibility.Collapsed; if (on) pulse.Start(); else { pulse.Stop(); everyPulse = null; } Info(); }
+    void ShowHome(bool on) { home.Visibility = on ? Visibility.Visible : Visibility.Collapsed; list.Visibility = on ? Visibility.Hidden : Visibility.Visible; listHead.Visibility = !on && AsList ? Visibility.Visible : Visibility.Collapsed; if (on) pulse.Start(); else { pulse.Stop(); everyPulse = null; } Info(); }
 
     static TextBlock Tx(string s, double size, double opacity = 1, FontWeight? w = null) => new() { Text = s, FontSize = size, Opacity = opacity, FontWeight = w ?? FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     static TextBlock Gl(string s, double size, Brush b) => new() { Text = s, FontFamily = Glyphs, FontSize = size, Foreground = b, VerticalAlignment = VerticalAlignment.Center };

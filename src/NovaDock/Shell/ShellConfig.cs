@@ -45,7 +45,8 @@ public class ShellConfig
     public string FilesGlass { get; set; } = "Clear"; // Clear (own glass), Frosted (acrylic) or Mica
     public double FilesTint { get; set; } = 16;         // % of colour over the glass
     public int Glass { get; set; }                  // which generation of the glass these settings know
-    public double FilesIcon { get; set; } = 84;
+    public Dictionary<string, string> FilesViews { get; set; } = new(); // see FolderView: places that cannot keep their view themselves
+    public double FilesIcon { get; set; } = 84; // this, FilesPhoto and FilesList: folders nobody has set yet
     public double FilesPhoto { get; set; } = 168;   // size in folders of pictures
     public bool FilesSlider { get; set; }           // no longer used: every folder has the size slider
     public bool FilesHidden { get; set; }           // show hidden files
@@ -86,7 +87,7 @@ public class ShellConfig
     }
 
     /// <summary>Nova Files is another process: it writes only what it owns, over what the others saved meanwhile.</summary>
-    public void SaveFiles(string dir) { var c = Load(dir); c.FilesIcon = FilesIcon; c.FilesPhoto = FilesPhoto; c.FilesSlider = FilesSlider; c.FilesHidden = FilesHidden; c.FilesList = FilesList; c.FilesInfo = FilesInfo; c.VideoWall = VideoWall; c.Save(dir); }
+    public void SaveFiles(string dir) { var c = Load(dir); lock (FilesViews) c.FilesViews = new(FilesViews); c.FilesIcon = FilesIcon; c.FilesPhoto = FilesPhoto; c.FilesSlider = FilesSlider; c.FilesHidden = FilesHidden; c.FilesList = FilesList; c.FilesInfo = FilesInfo; c.VideoWall = VideoWall; c.Save(dir); }
     public void Save(string dir)
     {
         Directory.CreateDirectory(dir);

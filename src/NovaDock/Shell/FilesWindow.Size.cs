@@ -9,7 +9,10 @@ public partial class FilesWindow
 {
     // ---------- size of the icons, hidden files ----------
     SizeSlider slider; bool photos;
-    double Box_ => photos ? Cfg.FilesPhoto : Cur == "pc:" ? Math.Clamp(Cfg.FilesIcon, 48, 120) : Cfg.FilesIcon;
+    (double size, bool list)? own; Action unsaved; // own: what this folder was set to; unsaved: written a moment after the slider stops
+    double Box_ => Math.Clamp(own is { size: > 0 } o ? o.size : photos ? Cfg.FilesPhoto : Cfg.FilesIcon, Least, Most); bool AsList => own?.list ?? Cfg.FilesList;
+    void Keep(double size, bool l) { own = (size, l); var p = Cur; unsaved = () => { if (FolderView.Set(p, size, l, Cfg)) Save(); }; later.Stop(); later.Start(); }
+    void Flush() { later.Stop(); var u = unsaved; unsaved = null; u?.Invoke(); }
 
     /// <summary>A folder of pictures: inside "Obrazy" of the user, or at least half of its files are pictures or films.</summary>
     static bool Photos(string where, List<FileEntry> l)
@@ -21,12 +24,12 @@ public partial class FilesWindow
     /// <summary>Smaller than the smallest icons is the list with details.</summary>
     void Sized(double v)
     {
-        bool l = v < Least; if (l && Cfg.FilesList) return; if (!l) { if (photos) Cfg.FilesPhoto = Math.Min(v, Most); else Cfg.FilesIcon = Math.Min(v, Most); } Cfg.FilesList = l; Panel_()?.Hold(list.SelectedIndex); Look(); later.Stop(); later.Start();
+        bool l = v < Least; if (l && AsList) return; Keep(l ? Box_ : Math.Min(v, Most), l); Panel_()?.Hold(list.SelectedIndex); Look();
     }
     readonly System.Windows.Threading.DispatcherTimer later = new() { Interval = TimeSpan.FromMilliseconds(400) };
     void Wheel(int way) { if (Cur == "home:") return; slider.Step(way, photos ? 24 : 12); }
-    void Slide() { if (slider == null) return; slider.Visibility = Cur != "home:" ? Visibility.Visible : Visibility.Collapsed; slider.Set(Cfg.FilesList ? 0 : Box_, Least, Most); }
-    internal List<string> TestNames => entries.Select(e => Path.GetFileName(e.Path)).ToList(); internal bool TestSlider => slider.Visibility == Visibility.Visible; internal void TestSize(double v) => Sized(v); internal void TestWheel(int way) => Wheel(way); internal SizeSlider TestKnob => slider; internal void TestHidden() => HiddenToo();
+    void Slide() { if (slider == null) return; slider.Visibility = Cur != "home:" ? Visibility.Visible : Visibility.Collapsed; slider.Set(AsList ? 0 : Box_, Least, Most); }
+    internal List<string> TestNames => entries.Select(e => Path.GetFileName(e.Path)).ToList(); internal bool TestSlider => slider.Visibility == Visibility.Visible; internal void TestSize(double v) => Sized(v); internal void TestWheel(int way) => Wheel(way); internal SizeSlider TestKnob => slider; internal double TestBox => Box_; internal bool TestList => AsList; internal void TestGo(string p) => Go(p); internal void TestHidden() => HiddenToo();
     void HiddenToo() { Cfg.FilesHidden = !Cfg.FilesHidden; Save(); _ = Load(false); }
 }
 

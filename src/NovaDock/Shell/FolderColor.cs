@@ -49,6 +49,35 @@ static class FolderColor
     }
 }
 
+/// <summary>
+/// How a folder is looked at in Nova Files: "96" are icons of that size, "96 list" the list with details. Kept with the folder itself like its colour, so it survives renaming and moving.
+/// It needs no read-only mark: it is looked for only when the folder is opened. What cannot carry it (drives, the bin, folders of Windows, other file systems) is remembered in the settings.
+/// </summary>
+static class FolderView
+{
+    const string Stream = ":NovaDock.View";
+    static bool Own(string p) => p != null && p.Length > 3 && !p.EndsWith(':') && !p.StartsWith("::");
+    public static (double size, bool list)? Get(string path, ShellConfig cfg)
+    {
+        string s = null; try { if (Own(path) && File.Exists(path.TrimEnd('\\') + Stream)) s = File.ReadAllText(path.TrimEnd('\\') + Stream); } catch { }
+        if (s == null) lock (cfg.FilesViews) cfg.FilesViews.TryGetValue(Key(path), out s); if (s == null) return null;
+        var w = s.Trim().Split(' '); return double.TryParse(w[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 1000 ? (v, w.Length > 1 && w[1] == "list") : null;
+    }
+    /// <returns>true when it went into the settings, which then have to be saved</returns>
+    public static bool Set(string path, double size, bool list, ShellConfig cfg)
+    {
+        var s = size.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + (list ? " list" : "");
+        if (Own(path)) try { Write(path.TrimEnd('\\'), s); lock (cfg.FilesViews) return cfg.FilesViews.Remove(Key(path)); } catch { }
+        lock (cfg.FilesViews) { if (cfg.FilesViews.Count > 300) cfg.FilesViews.Clear(); cfg.FilesViews[Key(path)] = s; } return true;
+    }
+    static string Key(string p) => (p.Length > 3 ? p.TrimEnd('\\') : p).ToLowerInvariant();
+    static void Write(string path, string s)
+    {
+        var d = new DirectoryInfo(path); var at = d.LastWriteTimeUtc; var was = d.Attributes; bool mark = (was & FileAttributes.ReadOnly) != 0; if (mark) d.Attributes = was & ~FileAttributes.ReadOnly; // the mark of a coloured folder refuses changes of its streams
+        try { File.WriteAllText(path + Stream, s); } finally { if (mark) d.Attributes = was; try { d.LastWriteTimeUtc = at; } catch { } } // not a change of the content
+    }
+}
+
 /// <summary>A row of coloured dots in a menu, like the tags of the Finder. A menu item, not a separator: separators are switched off and get no mouse at all.</summary>
 sealed class SwatchRow : MenuItem
 {
