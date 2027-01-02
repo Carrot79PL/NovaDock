@@ -123,10 +123,38 @@ static class FileOps
     }
 
     /// <summary>Opens files with their program; folders in Nova Files when the user chose it, otherwise in Explorer.</summary>
+    /// <summary>The folder a shortcut leads to; null when it leads to something else, or nowhere, or to a place in the network that does not answer at once.</summary>
+    public static string FolderOf(string path)
+    {
+        if (path == null || !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return null;
+        try
+        {
+            var l = (IShellLink)new ShellLink(); ((System.Runtime.InteropServices.ComTypes.IPersistFile)l).Load(path, 0); string t, args; try { var b = new System.Text.StringBuilder(1024); l.GetPath(b, b.Capacity, IntPtr.Zero, 0); t = b.ToString(); b.Clear(); l.GetArguments(b, b.Capacity); args = b.ToString().Trim(); } finally { Marshal.ReleaseComObject(l); }
+            return Folder(t, args);
+        }
+        catch { return null; }
+    }
+    /// <summary>A folder itself, or Explorer told to show one.</summary>
+    public static string Folder(string path, string args = "")
+    {
+        static bool Is(string p) => p.StartsWith(@"\") ? Task.Run(() => Directory.Exists(p)) is var t && t.Wait(700) && t.Result : Directory.Exists(p); if (string.IsNullOrWhiteSpace(path)) return null; path = Environment.ExpandEnvironmentVariables(path);
+        if (Path.GetFileName(path).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) { var a = Environment.ExpandEnvironmentVariables(args ?? "").Trim().Trim('"'); return Path.IsPathFullyQualified(a) && Is(a) ? a : null; } return Is(path) ? path : null;
+    }
+    /// <summary>Shows a file in its folder, in Nova Files when folders open there.</summary>
+    public static void Reveal(string path) { if (ShellHost.Cfg?.OwnFiles == true) StartFiles("select:" + path, ShellHost.Dir); else Process.Start("explorer.exe", $"/select,\"{path}\""); }
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLink
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder f, int n, IntPtr data, int flags); void GetIDList(out IntPtr l); void SetIDList(IntPtr l); void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int n); void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int n); void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s); void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int n);
+    }
+
     public static void Open(string path, bool novaFiles, string dir = null, bool admin = false)
     {
         try
         {
+            if (novaFiles && !admin && FolderOf(path) is { } lead) { StartFiles(lead, dir); return; } // given to Windows it would show its own window first, for a moment
             if (path == RecycleBin || path == ThisPC)
             {
                 if (novaFiles) StartFiles(path == ThisPC ? "home:" : "bin:", dir);

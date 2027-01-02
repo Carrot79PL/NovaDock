@@ -390,7 +390,7 @@ public class StackWindow : Window
             tile.MouseLeftButtonUp += (_, _) =>
             {
                 if (Directory.Exists(target)) { Populate(target, true); return; }
-                try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { }
+                FileOps.Open(target, ShellHost.Cfg?.OwnFiles == true, ShellHost.Dir);
                 Close();
             };
             grid.Children.Add(tile);

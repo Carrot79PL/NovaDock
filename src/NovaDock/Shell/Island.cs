@@ -282,7 +282,7 @@ public class Island : Window
         Say("download", 390, () =>
         {
             var l = Line("\uE896", Green, Path.GetFileName(path), "Pobrano");
-            l.MouseLeftButtonUp += (_, e) => { e.Handled = true; notice = null; Decide(); Process.Start("explorer.exe", $"/select,\"{path}\""); };
+            l.MouseLeftButtonUp += (_, e) => { e.Handled = true; notice = null; Decide(); FileOps.Reveal(path); };
             return l;
         }, 6);
     }

@@ -27,6 +27,11 @@ static partial class ShellTest
         Check("rename changes only letter case", FileOps.Rename(np, "NOWA.txt", out _) == null && Directory.GetFiles(A).Any(x => Path.GetFileName(x) == "NOWA.txt"));
         Check("unique name", FileOps.Unique(A, "NOWA", ".txt").EndsWith("NOWA (2).txt"));
         DragDropEffects E(string to, DragDropKeyStates k) => FileOps.EffectFor(new[] { @"C:\x\a" }, to, k, DragDropEffects.All);
+        {
+            dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); string Link(string n, string to, string args = "") { var p = Path.Combine(root, n + ".lnk"); var l = sh.CreateShortcut(p); l.TargetPath = to; l.Arguments = args; l.Save(); return p; } var sp = Path.Combine(root, "żółty folder"); Directory.CreateDirectory(sp);
+            Check("shortcut to a folder", string.Equals(FileOps.FolderOf(Link("f", sp)), sp, StringComparison.OrdinalIgnoreCase)); Check("shortcut to Explorer with a folder", string.Equals(FileOps.FolderOf(Link("e", @"%windir%\explorer.exe", $"\"{sp}\"")), sp, StringComparison.OrdinalIgnoreCase));
+            Check("shortcut to a program, a file, Explorer alone, nothing", FileOps.FolderOf(Link("p", @"C:\Windows\notepad.exe")) == null && FileOps.FolderOf(Link("t", np)) == null && FileOps.FolderOf(Link("x", @"C:\Windows\explorer.exe")) == null && FileOps.FolderOf(Link("g", Path.Combine(root, "nie ma"))) == null && FileOps.FolderOf(np) == null && FileOps.FolderOf(sp) == null);
+        }
         Check("drag: same drive moves, other drive copies, Ctrl copies, Shift moves", E(@"C:\y", 0) == DragDropEffects.Move && E(@"D:\y", 0) == DragDropEffects.Copy
             && E(@"C:\y", DragDropKeyStates.ControlKey) == DragDropEffects.Copy && E(@"D:\y", DragDropKeyStates.ShiftKey) == DragDropEffects.Move);
         var c = new ShellConfig { Island = true, DeskIcon = 84 }; c.Save(root); var q = ShellConfig.Load(root);

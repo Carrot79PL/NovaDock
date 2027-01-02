@@ -298,7 +298,7 @@ public partial class DockWindow : Window
         if (it.RunAsAdmin || forceAdmin) psi.Verb = "runas";
         if (ShellHost.Cfg.OwnFiles && !it.RunAsAdmin && !forceAdmin)
         {
-            string folder = path == FileOps.ThisPC || psi.Arguments == "shell:MyComputerFolder" ? "pc:" : path == RecycleBin ? "bin:" : Directory.Exists(path) ? path : null;
+            string folder = path == FileOps.ThisPC || psi.Arguments == "shell:MyComputerFolder" ? "pc:" : path == RecycleBin ? "bin:" : FileOps.Folder(path, psi.Arguments) ?? FileOps.FolderOf(path);
             if (folder != null) { FileOps.StartFiles(folder, ShellHost.Dir); return; }
         }
         try { Process.Start(psi); }
@@ -380,7 +380,7 @@ public partial class DockWindow : Window
             cm.Items.Add(MI("Otwórz", () => OnSlotClick(s)));
             AddStage3Menu(cm, s);
             cm.Items.Add(MI("Uruchom jako administrator", () => Launch(s, true)));
-            cm.Items.Add(MI("Pokaż w folderze", () => Process.Start("explorer.exe", $"/select,\"{p}\""), File.Exists(p) || Directory.Exists(p)));
+            cm.Items.Add(MI("Pokaż w folderze", () => FileOps.Reveal(p), File.Exists(p) || Directory.Exists(p)));
             cm.Items.Add(new Separator());
             cm.Items.Add(MI("Zmień nazwę…", () =>
             {
