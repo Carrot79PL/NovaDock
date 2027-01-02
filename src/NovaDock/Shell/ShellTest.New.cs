@@ -61,6 +61,44 @@ static partial class ShellTest
 
     static FilesWindow View(string p) { var w = new FilesWindow(p) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 }; w.Show(); return w; }
     static void Shot(FilesWindow w, string n) { var el = (FrameworkElement)w.Content; var s = Snap(el, 1.25); Save(n, el.ActualWidth, el.ActualHeight, 1.25, dc => { if (wall != null) { dc.PushClip(new RectangleGeometry(new Rect(0, 0, el.ActualWidth, el.ActualHeight))); dc.DrawImage(wall, new Rect(-200, -100, 1700, 956)); dc.Pop(); } dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x70, 20, 20, 26)), null, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); dc.DrawImage(s, new Rect(0, 0, el.ActualWidth, el.ActualHeight)); }); }
+    /// <summary>The field for a new name on the desktop and in Nova Files, and a real change of name of a file made here.</summary>
+    static async Task Names(string cfg)
+    {
+        var root = Path.Combine(dir, "Nazwy"); if (Directory.Exists(root)) Directory.Delete(root, true); Directory.CreateDirectory(Path.Combine(root, "Zdjęcia z wakacji")); foreach (var n in new[] { "raport.txt", "Bardzo długa nazwa dokumentu z zeszłego roku.txt" }) File.WriteAllText(Path.Combine(root, n), "x");
+        var app = ShellApp.ForTest(cfg, c => { c.DeskStacks = false; c.DeskIcon = 84; c.IconsIn = "None"; }); var d = new DesktopWindow(app); d.Show(); for (int i = 0; i < 100 && d.Count == 0; i++) await Task.Delay(20); await Task.Delay(1200); var el = (FrameworkElement)d.Content;
+        void Shot(FrameworkElement e, string n, Rect part) { var s = Snap(e, 2); Save(n, part.Width, part.Height, 2, dc => { dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(52, 84, 122)), null, new Rect(0, 0, part.Width, part.Height)); dc.DrawImage(s, new Rect(-part.X, -part.Y, e.ActualWidth, e.ActualHeight)); }); }
+        var it = d.Items.Where(i => !i.IsVirtual).OrderByDescending(i => i.Label.Length).First(); await Task.Delay(1500); Want(d.Items.Where(i => i.El != null && !i.Hidden).All(i => Math.Abs(i.El.Tr.Matrix.Transform(new Point(d.CellW / 2, 0)).X - i.X.Target) < 2), "without an animation every icon lies in its place"); d.Rename(it); await Task.Delay(400); Log($"desktop: {it.Label}, live {it.Live}, picture {it.Img != null}, waits {it.Waiting}, opacity {it.El.Opacity}"); Shot(el, "name-desktop.png", new Rect(it.X.Target - 190, it.Y.Target - 90, 380, 200)); d.Close();
+        FilesApp.Dir = cfg;
+        foreach (var l in new[] { false, true })
+        {
+            FilesApp.Cfg = new ShellConfig { FilesList = l }; var w = new FilesWindow(root) { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = 0 }; w.Show(); await Task.Delay(1500); var e = (FrameworkElement)w.Content;
+            NameBox Box() { IEnumerable<DependencyObject> T(DependencyObject o) { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var c = VisualTreeHelper.GetChild(o, i); yield return c; foreach (var x in T(c)) yield return x; } } return T(e).OfType<NameBox>().FirstOrDefault(); }
+            w.TestName(l ? "raport.txt" : "Bardzo długa nazwa dokumentu z zeszłego roku.txt"); await Task.Delay(300); Want(Box() != null, "the field is there"); Shot(e, l ? "name-list.png" : "name-tiles.png", new Rect(200, 40, 640, 300));
+            void Key_(System.Windows.Input.Key k) => Box().RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(w), 0, k) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+            if (!l) { Key_(System.Windows.Input.Key.Escape); await Task.Delay(200); Want(Box() == null && File.Exists(Path.Combine(root, "raport.txt")), "Esc: nothing changed"); } else { Box().Text = "raport 2027.txt"; Key_(System.Windows.Input.Key.Enter); await Task.Delay(500); Want(Box() == null && File.Exists(Path.Combine(root, "raport 2027.txt")) && !File.Exists(Path.Combine(root, "raport.txt")), "Enter: the file has the new name"); } w.Close();
+        }
+        try { Directory.Delete(root, true); } catch { }
+    }
+
+    /// <summary>Every way the icons can appear and go away: a strip of moments for each, and how smoothly it runs.</summary>
+    static async Task Shows(string cfg)
+    {
+        var app = ShellApp.ForTest(cfg, c => { c.DeskStacks = false; c.DeskWave = false; c.IconsIn = "Rise"; c.IconsOut = "Rise"; c.DeskIcon = 84; }); var d = new DesktopWindow(app); d.Show(); for (int i = 0; i < 100 && d.Count == 0; i++) await Task.Delay(20); await Task.Delay(1800); var el = (FrameworkElement)d.Content; Want(!d.Player.Running && !d.Player.Covered, "after the start all icons stand");
+        double part = Math.Min(900, el.ActualWidth * 0.45), w = 330, h = w * el.ActualHeight / part * 0.9; var all = new DrawingVisual();
+        foreach (var show in new[] { true, false })
+        {
+            var clips = show ? IconMove.In : IconMove.Out; var pics = new List<(int r, int c, ImageSource s)>();
+            for (int r = 0; r < clips.Length; r++)
+            {
+                if (show) app.Cfg.IconsIn = clips[r].Key; else app.Cfg.IconsOut = clips[r].Key; d.Player.Play(clips[r], show); double total = d.Player.Total, at = 0; for (int c = 0; c < 6; c++) { double to = total * (c + (show ? 0.35 : 0.5)) / 6.2; d.Player.Step(to - at); at = to; d.DrawAll(); pics.Add((r, c, Snap(el, 0.37))); }
+                d.Player.Step(9); d.DrawAll(); Want(d.Player.Covered == !show && !d.Player.Running && d.Items.All(i => i.El == null || i.El.Opacity == (show ? 1 : 0)), $"{(show ? "in" : "out")} {clips[r].Key}: ends with the icons {(show ? "standing" : "away")}");
+            }
+            double iw = pics[0].s.Width, ih = pics[0].s.Height, cw = Math.Min(iw, 330), ch = Math.Min(ih, 300);
+            Save(show ? "shows-in.png" : "shows-out.png", 110 + 6 * (cw + 4), clips.Length * (ch + 4), 1, dc => { dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(38, 62, 92)), null, new Rect(0, 0, 4000, 6000)); foreach (var (r, c, s) in pics) { var box = new Rect(110 + c * (cw + 4), r * (ch + 4), cw, ch); dc.PushClip(new RectangleGeometry(box)); dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(52, 84, 122)), null, box); dc.DrawImage(s, new Rect(box.X, box.Y, iw, ih)); dc.Pop(); if (c == 0) dc.DrawText(new FormattedText(clips[r].Key, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 20, Brushes.White, 1), new Point(8, box.Y + 20)); } });
+        }
+        app.Cfg.IconsOut = "Drop"; app.Cfg.IconsIn = "Bounce"; d.Player.Play(null, true); int f0 = d.FrameCount; double w0 = d.WorkMs; var sw = Stopwatch.StartNew(); d.Play(false, 1); while (d.Player.Running) await Task.Delay(5); double ms = sw.ElapsedMilliseconds; Log($"out: {d.FrameCount - f0} frames in {ms:0} ms = {(d.FrameCount - f0) * 1000 / ms:0} per second, script {(d.WorkMs - w0) / Math.Max(1, d.FrameCount - f0):0.00} ms a frame"); Want(d.Away, "away"); d.Play(true, 1); await Task.Delay(1900); Want(!d.Away && !d.Player.Running, "and back");
+        var seen = Enumerable.Range(0, 400).Select(i => IconMove.Pick(IconMove.In, "Random", i * 997).Key).Distinct().Count(); Want(seen == IconMove.In.Length, $"random reaches all {seen}"); d.Close();
+    }
     static void Want(bool ok, string what) { Log((ok ? "PASS " : "FAIL ") + what); if (!ok) failed = true; }
 
     /// <summary>Hidden files, drives with their free space, the size slider of picture folders, the bin. Pictures are made here; nothing of the user is shown.</summary>

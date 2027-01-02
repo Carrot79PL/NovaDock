@@ -16,8 +16,8 @@ namespace NovaDock;
 /// </summary>
 sealed class MacFrames : IDisposable
 {
-    readonly Dictionary<IntPtr, Skin> skins = new(); readonly List<IntPtr> hooks = new(); SN.WinEventProc cb; Thread thread; SynchronizationContext ui; IntPtr front; static bool dark;
-    readonly Dictionary<int, (bool skip, bool high)> procs = new();
+    readonly Dictionary<IntPtr, Skin> skins = new(); readonly List<IntPtr> hooks = new(); SN.WinEventProc cb, own; Thread thread; SynchronizationContext ui; IntPtr front; static bool dark;
+    readonly Dictionary<int, (bool skip, bool high, bool ours)> procs = new();
 
     public MacFrames()
     {
@@ -26,6 +26,8 @@ sealed class MacFrames : IDisposable
         {
             ui = new WF.WindowsFormsSynchronizationContext(); SynchronizationContext.SetSynchronizationContext(ui); dark = SN.SystemDark(); cb = OnEvent; front = SN.GetForegroundWindow();
             foreach (var (a, b) in new (uint, uint)[] { (0x0003, 0x0003), (0x000A, 0x000B), (0x0016, 0x0017), (0x8001, 0x8004), (0x800B, 0x800C), (0x8017, 0x8018) }) hooks.Add(SN.SetWinEventHook(a, b, IntPtr.Zero, cb, 0, 0, 2)); // OUTOFCONTEXT | SKIPOWNPROCESS
+            own = (k, ev, h, obj, child, th, time) => { if (obj == 0 && child == 0 && ev != 0x8004 && (skins.ContainsKey(h) || ev != 0x8001 && Asks(h))) OnEvent(k, ev, h, obj, child, th, time); }; // the questions of Windows that this process itself brings up; never the order of windows, our own bars would answer themselves for ever
+            foreach (var (a, b) in new (uint, uint)[] { (0x0003, 0x0003), (0x000A, 0x000B), (0x8001, 0x8003), (0x800B, 0x800C) }) hooks.Add(SN.SetWinEventHook(a, b, IntPtr.Zero, own, Environment.ProcessId, 0, 0));
             SN.EnumWindows((h, _) => { Meet(h, 0); return true; }, IntPtr.Zero);
             var hover = new WF.Timer { Interval = 90 }; hover.Tick += (_, _) => Hover(); hover.Start();
             var check = new WF.Timer { Interval = 1500 }; check.Tick += (_, _) => Check(); check.Start();
@@ -86,9 +88,12 @@ sealed class MacFrames : IDisposable
         if ((st & 0x10000000) == 0 || (st & 0x40000000) != 0 || (st & 0x00080000) == 0 && (st & 0x00070000) != 0x00070000 || (ex & SN.WS_EX_TOOLWINDOW) != 0) return false; // visible, not a child, has a system menu (Electron programs hide theirs, but can be resized, minimised and maximised)
         return (st & 0x00C00000) == 0x00C00000 || (st & 0x00040000) != 0;
     }
+    /// <summary>A question or a file window of Windows, which has an ordinary title bar also when one of our processes shows it (copying, emptying the bin, picking a file).</summary>
+    static bool Asks(IntPtr h) { var b = new StringBuilder(64); GetClassName(h, b, 64); return b.ToString() is "#32770" or "OperationStatusWindow"; }
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int kind, out int x, out int y); [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int how); // a program that knows nothing of a magnified screen says 96, but its title bar is magnified with it
     static bool Cloaked(IntPtr h) => DwmGetWindowAttribute(h, 14, out int c, 4) == 0 && c != 0;
 
-    (bool skip, bool high) About(IntPtr h)
+    (bool skip, bool high, bool ours) About(IntPtr h)
     {
         SN.GetWindowThreadProcessId(h, out int pid); if (procs.TryGetValue(pid, out var r)) return r; if (procs.Count > 200) procs.Clear();
         string path = ""; bool high = false; var p = OpenProcess(0x1000, false, pid);
@@ -100,12 +105,12 @@ sealed class MacFrames : IDisposable
             CloseHandle(p);
         }
         bool game = new[] { @"\steamapps\", @"\Epic Games\", @"\XboxGames\", @"\Ubisoft Game Launcher\games\", @"\GOG Galaxy\Games\", @"\EA Games\", @"\Battle.net\Games\" }.Any(x => path.Contains(x, StringComparison.OrdinalIgnoreCase));
-        return procs[pid] = (game || string.Equals(System.IO.Path.GetFileName(path), "NovaDock.exe", StringComparison.OrdinalIgnoreCase), high);
+        bool ours = string.Equals(System.IO.Path.GetFileName(path), "NovaDock.exe", StringComparison.OrdinalIgnoreCase); return procs[pid] = (game || ours, high, ours);
     }
 
     async void Meet(IntPtr h, int wait)
     {
-        if (skins.ContainsKey(h) || !Candidate(h)) return; var a = About(h); if (ShellTest.On) { SN.GetWindowThreadProcessId(h, out int pid); if (!TestPids.Contains(pid)) return; } else if (a.skip) return;
+        if (skins.ContainsKey(h) || !Candidate(h)) return; var a = About(h); if (ShellTest.On) { SN.GetWindowThreadProcessId(h, out int pid); if (!TestPids.Contains(pid)) return; } else if (a.skip && !(a.ours && Asks(h))) return;
         var s = skins[h] = new Skin(h, a.high);
         foreach (int ms in new[] { wait, 350, 1200 })   // a new window first finishes its opening animation; slow programs build their title bar late
         {
@@ -175,10 +180,10 @@ sealed class MacFrames : IDisposable
         public void Learn()
         {
             if (SN.IsIconic(H) || !SN.IsWindowVisible(H)) return;
-            k = Math.Max(1, GetDpiForWindow(H) / 96f); var was = kind; int wasW = zoneW; kind = Kind.None; var f = Frame(H); int st = SN.GetWindowLong(H, SN.GWL_STYLE), ex = SN.GetWindowLong(H, SN.GWL_EXSTYLE), c = CaptionHeight(f);
+            k = Math.Max(1, Math.Max(GetDpiForWindow(H), GetDpiForMonitor(MonitorFromWindow(H, 2), 0, out int on, out _) == 0 && (on > 96) ? on : 96) / 96f); var was = kind; int wasW = zoneW; kind = Kind.None; var f = Frame(H); int st = SN.GetWindowLong(H, SN.GWL_STYLE), ex = SN.GetWindowLong(H, SN.GWL_EXSTYLE), c = CaptionHeight(f);
             learntState = SN.IsZoomed(H) ? 1 : 0; learntW = f.Width; learntH = f.Height; learntStyle = st & StyleBits;
             if (high || Full(f)) { }     // programs run as administrator do not listen to us: theirs stay as they are
-            else if ((st & 0x00C80000) == 0x00C80000 && (ex & 0x400400) == 0 && c >= 22 * k && c <= 46 * k) kind = Kind.Std; // no help button, not right-to-left
+            else if ((st & 0x00C80000) == 0x00C80000 && (ex & 0x400000) == 0 && c >= 22 * k && c <= 46 * k) kind = Kind.Std; // not right-to-left
             else if (!Busy) { kind = Custom(f, st); if (kind == Kind.None && was is Kind.Strip or Kind.Plain && hung) { kind = was; zoneW = wasW; } } else kind = was;
             if (kind != was) { Hide(); drawn = default; if (painted) { Colours(H, false, false); painted = false; } if (was == Kind.Strip) Unpush(H); }
             if (kind == Kind.Std && !painted) painted = Colours(H, true, dark);

@@ -82,7 +82,7 @@ public partial class FilesWindow
     async void EraseNow(List<FileEntry> x)
     {
         if (x.Count == 0) return; var what = x.Count == 1 ? $"„{x[0].Name}”" : Count(x.Count);
-        if (MessageBox.Show(this, $"Usunąć na zawsze {what}?\nTej operacji nie można cofnąć.", "Kosz", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (await Question.Ask(hwnd, $"Usunąć na zawsze {what}?", "Tej operacji nie można cofnąć.", "trash", new Question.Key[] { new("Anuluj"), new("Usuń", true) }, 0, 0) != 1) return;
         var bad = await Task.Run(() => TrashBin.Erase(x)); TrashBin.Told(); await Load(false); if (bad.Count > 0) status.Text = "Nie udało się usunąć: " + bad[0];
     }
     async void EmptyBin() { await SysStats.EmptyRecycleBin(hwnd); await Load(false); }

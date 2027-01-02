@@ -53,6 +53,12 @@ Status icons (icons/mactahoe/bar), coloured folders (icons/mactahoe/colors) and 
 https://github.com/ramensoftware/windhawk-mods/blob/main/mods/macos-minimize-animation.wh.cpp – Abdullah Masood and contributors, MIT License. The idea of the genie for every window comes from there; `Genie.cs` is our own code, works from outside the programs and contains none of the mod's.
 
 
+## animate.css 3.7.2
+https://github.com/animate-css/animate.css/tree/3.7.2 – Copyright (c) 2019 Daniel Eden, MIT License. The movements with which the icons appear and go away (`Shell/IconShow.cs`) are its keyframes, some shortened. Permission is granted, free of charge, to any person obtaining a copy of this software to deal in it without restriction, provided that the copyright notice and this permission notice are included in all copies. The software is provided "as is", without warranty of any kind.
+
+## TopNotify
+https://github.com/SamsidParty/TopNotify – SamsidParty and contributors, GPL-3.0. `Shell/WinToasts.cs` finds the notification window of Windows by the names listed there and makes it invisible in the same way.
+
 ## Simple Icons
 
 The shape of the sign on the top bar and on the start screen: https://github.com/simple-icons/simple-icons (CC0 1.0). Apple and its logo are trademarks of Apple Inc.; NovaDock is not connected with Apple.

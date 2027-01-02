@@ -64,8 +64,11 @@ public partial class DockWindow : Window
         InitStage4();
     }
 
+    /// <summary>While the program starts: the docks made now show their icons the way the user picked.</summary>
+    public static bool Starting;
     void OnLoaded(object s, RoutedEventArgs e)
     {
+        if (Starting) view.WaitForStart();
         int si = Array.IndexOf(args, "--snapshot");
         if (si >= 0 && si + 1 < args.Length)
         {
@@ -417,13 +420,20 @@ public partial class DockWindow : Window
     internal static bool IsAutostart() => Schtasks("/query /tn NovaDock") == 0;
 
     /// <summary>The task of an older version started the dock five seconds late and without the start screen.</summary>
-    internal static void RenewAutostart() => Task.Run(() => { try { using var p = Process.Start(new ProcessStartInfo("schtasks.exe", "/query /tn NovaDock /xml") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); var x = p.StandardOutput.ReadToEnd(); if (p.WaitForExit(5000) && p.ExitCode == 0 && !x.Contains("--login") && x.Contains(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) SetAutostart(true); } catch { } });
+    internal static void RenewAutostart() => Task.Run(() => { try { using var p = Process.Start(new ProcessStartInfo("schtasks.exe", "/query /tn NovaDock /xml") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }); var x = p.StandardOutput.ReadToEnd(); if (p.WaitForExit(5000) && p.ExitCode == 0 && x.Contains(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase) && (!x.Contains("--login") || File.Exists(StartScreen) && Schtasks("/query /tn \"NovaDock Start\"") != 0)) SetAutostart(true); } catch { } });
     internal static void SetAutostart(bool on)
     {
         // old Run-key entry: remove it, the task replaces it
         using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) k.DeleteValue("NovaDock", false);
         using (var a = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run")) a.DeleteValue("NovaDock", false);
-        if (!on) { Schtasks("/delete /tn NovaDock /f"); return; }
+        if (!on) { Schtasks("/delete /tn NovaDock /f"); Schtasks("/delete /tn \"NovaDock Start\" /f"); return; }
+        if (File.Exists(StartScreen)) { AddTask("NovaDock Start", StartScreen, "", 2); try { Process.Start(new ProcessStartInfo(StartScreen, "--check") { UseShellExecute = false })?.Dispose(); } catch { } } // first of all, and on its own: should it fail, the dock starts all the same
+        AddTask("NovaDock", Environment.ProcessPath, "--login", 4);
+    }
+    /// <summary>The small native program that covers the screen from the first moment.</summary>
+    static string StartScreen => Path.Combine(AppContext.BaseDirectory, "NovaStart.exe");
+    static void AddTask(string name, string exe, string args, int priority)
+    {
         string user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
         string xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
@@ -434,14 +444,14 @@ public partial class DockWindow : Window
               <Settings>
                 <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority>
+                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>{priority}</Priority>
               </Settings>
-              <Actions Context="Author"><Exec><Command>{System.Security.SecurityElement.Escape(Environment.ProcessPath)}</Command><Arguments>--login</Arguments></Exec></Actions>
+              <Actions Context="Author"><Exec><Command>{System.Security.SecurityElement.Escape(exe)}</Command><Arguments>{args}</Arguments></Exec></Actions>
             </Task>
             """;
         var path = Path.Combine(Path.GetTempPath(), "NovaDock-task.xml");
         File.WriteAllText(path, xml, System.Text.Encoding.Unicode);
-        Schtasks($"/create /tn NovaDock /xml \"{path}\" /f");
+        Schtasks($"/create /tn \"{name}\" /xml \"{path}\" /f");
         try { File.Delete(path); } catch { }
     }
 
@@ -464,20 +474,5 @@ public partial class DockWindow : Window
 
 static class InputDialog
 {
-    public static string Ask(string prompt, string value)
-    {
-        var w = new Window
-        {
-            Title = "NovaDock", Width = 460, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true
-        };
-        var tb = new TextBox { Text = value ?? "", Margin = new Thickness(0, 6, 0, 10), Padding = new Thickness(4) };
-        var ok = new Button { Content = "OK", Width = 90, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "Anuluj", Width = 90, IsCancel = true };
-        ok.Click += (_, _) => w.DialogResult = true;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } };
-        w.Content = new StackPanel { Margin = new Thickness(14), Children = { new TextBlock { Text = prompt }, tb, buttons } };
-        w.Loaded += (_, _) => { tb.Focus(); tb.SelectAll(); };
-        return w.ShowDialog() == true ? tb.Text : null;
-    }
+    public static string Ask(string prompt, string value) => Question.Text(prompt, value);
 }

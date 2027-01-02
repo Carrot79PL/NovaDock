@@ -189,8 +189,8 @@ public class MenuBar : Window
     {
         var m = Menu(); Add(m, "O tym komputerze", () => Open("ms-settings:about")); Line(m); Add(m, "Ustawienia systemu…", () => Open("ms-settings:")); Add(m, "Ustawienia NovaDock…", app.OpenSettings); Add(m, "Ikony na belce…", () => Dispatcher.BeginInvoke(() => Choose(c), DispatcherPriority.ApplicationIdle)); Line(m);
         Add(m, "Wymuś zakończenie programu…", () => Open("taskmgr.exe")); Line(m); Add(m, "Uśpij", () => System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend, false, false));
-        Add(m, "Uruchom ponownie…", () => { if (Sure("Uruchomić komputer ponownie?")) Open("shutdown.exe", "/r /t 0"); }); Add(m, "Wyłącz…", () => { if (Sure("Wyłączyć komputer?")) Open("shutdown.exe", "/s /t 0"); }); Line(m);
-        Add(m, "Zablokuj ekran", () => LockWorkStation()); Add(m, "Wyloguj…", () => { if (Sure("Wylogować się z Windows?")) Open("shutdown.exe", "/l"); }); Line(m); Add(m, "Zamknij NovaDock…", () => { if (Sure("Zamknąć NovaDock? Wrócą pasek zadań i pulpit Windows.")) app.Quit(); }); Drop(m, c);
+        Add(m, "Uruchom ponownie…", () => { if (Sure("Uruchomić komputer ponownie?")) IconShow.Leave(app.Cfg, true, () => Open("shutdown.exe", "/r /t 0")); }); Add(m, "Wyłącz…", () => { if (Sure("Wyłączyć komputer?")) IconShow.Leave(app.Cfg, true, () => Open("shutdown.exe", "/s /t 0")); }); Line(m);
+        Add(m, "Zablokuj ekran", () => LockWorkStation()); Add(m, "Wyloguj…", () => { if (Sure("Wylogować się z Windows?")) IconShow.Leave(app.Cfg, true, () => Open("shutdown.exe", "/l")); }); Line(m); Add(m, "Zamknij NovaDock…", () => { if (Sure("Zamknąć NovaDock? Wrócą pasek zadań i pulpit Windows.")) app.Quit(); }); Drop(m, c);
     }
     void Program_(Cell c)
     {

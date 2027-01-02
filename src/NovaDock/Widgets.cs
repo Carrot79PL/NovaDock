@@ -329,11 +329,19 @@ static class SysStats
         return SHQueryRecycleBin(null, ref q) == 0 ? (q.i64NumItems, q.i64Size) : (-1, 0);
     }
 
-    /// <summary>Windows asks for confirmation; the progress is ours, read from how much is still in the bin.</summary>
-    public static Task EmptyRecycleBin(IntPtr owner)
+    /// <summary>For tests: how much the bin holds and what emptying does, so that the real bin is never touched.</summary>
+    internal static (long Count, Action Empty)? FakeBin;
+    /// <summary>The question and the progress are ours; how far it is, is read from how much is still in the bin. An owner only when it is an ordinary window (not the dock or the desktop).</summary>
+    public static async Task EmptyRecycleBin(IntPtr owner)
+    {
+        long n = FakeBin?.Count ?? RecycleBin().count; if (n == 0) return;
+        if (await Question.Ask(owner, n < 0 ? "Opróżnić Kosz?" : n == 1 ? "Czy na pewno chcesz trwale usunąć 1 rzecz z Kosza?" : $"Czy na pewno chcesz trwale usunąć {FileJob.Things(n)} z Kosza?", "Tej operacji nie można cofnąć.", "trash", new Question.Key[] { new("Anuluj"), new("Opróżnij Kosz", true) }, 1, 0) != 1) return;
+        if (FakeBin is { } fake) fake.Empty(); else await EmptyNow(owner);
+    }
+    static Task EmptyNow(IntPtr owner)
     {
         var done = new TaskCompletionSource(); var all = RecycleBin().Item1; var j = new FileJob { Verb = FileVerb.Empty, AllItems = all, Begun = false, CanPause = false, CanStop = false }; if (all > 0) FileProgress.Add(j);
-        var t = new Thread(() => { try { SHEmptyRecycleBin(owner, null, 2); } finally { j.Over = true; done.SetResult(); } }) { Name = "empty the bin" }; t.SetApartmentState(ApartmentState.STA); t.Start();
+        var t = new Thread(() => { try { SHEmptyRecycleBin(owner, null, 3); } finally { j.Over = true; done.SetResult(); } }) { Name = "empty the bin" }; t.SetApartmentState(ApartmentState.STA); t.Start();
         if (all > 0) Task.Run(async () => { while (!j.Over) { var n = RecycleBin().Item1; if (n >= 0 && n < all) { j.Items = all - n; j.Begun = true; } await Task.Delay(250); } }); return done.Task;
     }
 

@@ -37,7 +37,9 @@ public class ShellConfig
     // desktop
     public double DeskIcon { get; set; } = 64;
     public bool DeskWave { get; set; }
-    public bool DeskEntrance { get; set; } = true;
+    public bool DeskEntrance { get; set; } = true;  // before 1.3.7: false is now IconsIn = "None"
+    public string IconsIn { get; set; } = "Rise";   // how the icons of desktop and dock appear at the start (IconMove.In, "Random" or "None")
+    public string IconsOut { get; set; } = "Rise";  // and how they go away when NovaDock or the computer is turned off (IconMove.Out)
     public bool DeskStacks { get; set; }
     // files
     public string FilesGlass { get; set; } = "Clear"; // Clear (own glass), Frosted (acrylic) or Mica
@@ -72,6 +74,7 @@ public class ShellConfig
                 if (!File.Exists(f)) break;
                 var c = JsonSerializer.Deserialize<ShellConfig>(File.ReadAllText(f)) ?? new();
                 if (c.Glass < 2) { if (c.FilesGlass == "Frosted") { c.FilesGlass = "Clear"; c.FilesTint = 16; } c.Glass = 2; } // the clear glass came with 1.2.1
+                if (!c.DeskEntrance) { c.IconsIn = "None"; c.DeskEntrance = true; }
                 if (c.Look < 1) { if (c.Desktop && c.Frames) c.MenuBar = c.HideTaskbar = true; c.Look = 1; } // 1.3: whoever has the macOS desktop and windows gets the bar too
                 if (c.Look < 2) { if (c.Frames) c.GlassApps = c.TerminalLook = true; c.Look = 2; } // 1.3.4: the glass belongs to the same look
                 return c;

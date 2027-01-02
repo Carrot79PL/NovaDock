@@ -213,22 +213,42 @@ public class Island : Window
     }
 
     // ---------- notifications of Windows ----------
-    HashSet<uint> seen; bool asking; static string Cut(string s, int n) => s.Length > n ? s[..n].TrimEnd() + "…" : s;
+    HashSet<uint> seen; bool asking; readonly Dictionary<uint, DateTime> taken = new(); readonly Queue<Action<double>> next = new(); DateTime toastAt; static string Cut(string s, int n) => s.Length > n ? s[..n].TrimEnd() + "…" : s;
     async Task Toasts()
     {
-        if (!Cfg.IslandToasts || ShellTest.On || asking) return; asking = true;
+        if (ShellTest.On || asking) return; if (!Cfg.IslandToasts || gone) WinToasts.Shown = null; if (!Cfg.IslandToasts) { next.Clear(); return; } asking = true;
         try
         {
-            var l = Windows.UI.Notifications.Management.UserNotificationListener.Current; if (l.GetAccessStatus() != Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus.Allowed) return;
-            var all = await l.GetNotificationsAsync(Windows.UI.Notifications.NotificationKinds.Toast); var was = seen; seen = all.Select(n => n.Id).ToHashSet(); if (was == null || gone || open) return;
-            var n = all.Where(x => !was.Contains(x.Id)).OrderBy(x => x.CreationTime).LastOrDefault(); if (n == null || DateTimeOffset.Now - n.CreationTime > TimeSpan.FromSeconds(20)) return;
+            var l = Windows.UI.Notifications.Management.UserNotificationListener.Current; if (l.GetAccessStatus() != Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus.Allowed) { WinToasts.Shown = null; return; }
+            var all = await l.GetNotificationsAsync(Windows.UI.Notifications.NotificationKinds.Toast); var was = seen; seen = all.Select(n => n.Id).ToHashSet(); if (gone) { next.Clear(); return; } WinToasts.Shown = () => Dispatcher.InvokeAsync(Shows).Task.Unwrap(); if (was == null) return;
+            foreach (var n in all.Where(x => !was.Contains(x.Id) && DateTimeOffset.Now - x.CreationTime < TimeSpan.FromSeconds(20)).OrderBy(x => x.CreationTime).TakeLast(6)) await Take(n);
+        }
+        catch { }
+        finally { asking = false; if (!gone) NextToast(); }
+    }
+    /// <summary>The one Windows has just put up in the corner: is it here, or waiting its turn?</summary>
+    async Task<bool> Shows()
+    {
+        await Toasts(); if (gone || !ready) return false; var now = DateTime.Now; foreach (var k in taken.Where(x => now - x.Value > TimeSpan.FromMinutes(1)).Select(x => x.Key).ToList()) taken.Remove(k);
+        try { var all = await Windows.UI.Notifications.Management.UserNotificationListener.Current.GetNotificationsAsync(Windows.UI.Notifications.NotificationKinds.Toast); if (all.Any(n => DateTimeOffset.Now - n.CreationTime < TimeSpan.FromSeconds(10) && !taken.ContainsKey(n.Id))) return false; } catch { return false; }
+        return taken.Values.Any(t => now - t < TimeSpan.FromSeconds(30));
+    }
+    /// <summary>Several at once come one after another; while the panel is open they wait.</summary>
+    void NextToast()
+    {
+        if (next.Count == 0 || open || !ready || notice?.Key == "toast" && DateTime.Now - toastAt < TimeSpan.FromSeconds(2.5)) return;
+        toastAt = DateTime.Now; next.Dequeue()(next.Count > 0 ? 3.5 : 6);
+    }
+    async Task Take(Windows.UI.Notifications.UserNotification n)
+    {
+        try
+        {
             var text = n.Notification.Visual.GetBinding(Windows.UI.Notifications.KnownNotificationBindings.ToastGeneric)?.GetTextElements().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).ToList(); if (text == null || text.Count == 0) return;
             string app = "", id = ""; try { app = n.AppInfo.DisplayInfo.DisplayName; id = n.AppInfo.AppUserModelId; } catch { }
             var icon = await Task.Run(() => id.Length > 0 ? IconLoader.Shell(@"shell:AppsFolder\" + id, 96) : null);
-            Notify(app, Cut(text[0], 120), Cut(string.Join(" ", text.Skip(1)).Replace("\r", "").Replace('\n', ' '), 200), icon, id);
+            next.Enqueue(Cut(string.Join(" ", text.Skip(1)).Replace("\r", "").Replace('\n', ' '), 200) is var body ? s => Notify(app, Cut(text[0], 120), body, icon, id, s) : null); taken[n.Id] = DateTime.Now; WinToasts.Taken();
         }
         catch { }
-        finally { asking = false; }
     }
     void Notify(string app, string title, string body, ImageSource icon, string id, double seconds = 6)
     {

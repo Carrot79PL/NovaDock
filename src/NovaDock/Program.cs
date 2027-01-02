@@ -8,6 +8,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        AppContext.SetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", false); // selected text white on the colour, not under it
         if (args.Contains("--shell")) return ShellApp.Run(args);   // second process: island, desktop, Explorer glass
         if (args.Contains("--shell-sheet")) return ShellTest.Run(args); // test: every state off screen into PNG files
         if (args.Length == 4 && args[0] == "--test-window") return ShellTest.Window(args);
@@ -17,7 +18,7 @@ static class Program
         {
             int rd = Array.IndexOf(args, "--config-dir");
             NativeIcons.Restore(rd >= 0 && rd + 1 < args.Length ? args[rd + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaDock"));
-            WinTaskbar.Restore(rd >= 0 && rd + 1 < args.Length ? args[rd + 1] : ShellConfig.DefaultDir); ExplorerGlass.RestoreAll(); MacFrames.RestoreAll(); Genie.RestoreAll(); return 0;
+            WinTaskbar.Restore(rd >= 0 && rd + 1 < args.Length ? args[rd + 1] : ShellConfig.DefaultDir); ExplorerGlass.RestoreAll(); MacFrames.RestoreAll(); WinToasts.Restore(); Genie.RestoreAll(); return 0;
         }
         int ws = Array.IndexOf(args, "--weather-sheet");   // test: render every weather icon, day and night, to a PNG
         if (ws >= 0 && ws + 1 < args.Length) { WidgetArt.WeatherSheet(args[ws + 1]); return 0; }
@@ -40,7 +41,7 @@ static class Program
 
         int di = Array.IndexOf(args, "--config-dir");
         string dir = di >= 0 && di + 1 < args.Length ? args[di + 1] : null;
-        if (args.Contains("--login")) { if (Curtain.Wanted(dir ?? ShellConfig.DefaultDir)) Curtain.Start(); Curtain.WaitForExplorer(); }
+        if (args.Contains("--login")) { Curtain.Warm(); Curtain.Step(0.1); if (Curtain.Wanted(dir ?? ShellConfig.DefaultDir)) Curtain.Start(); Curtain.WaitForExplorer(); }
         ExtraBackup.Init(dir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaDock"));
         string restored = ExtraBackup.RestoreIfEmpty(lookInOneDrive: dir == null);
         var stores = DockWindow.DiscoverStores(dir).ToList();
@@ -60,7 +61,8 @@ static class Program
         app.Exit += (_, e) => File.AppendAllText(log, $"{DateTime.Now:s} exit code {e.ApplicationExitCode}\n");
         app.Startup += (_, _) =>
         {
-            RenderGuard.Start(main.Dir, "dock");
+            RenderGuard.Start(main.Dir, "dock"); ShellHost.Use(main.Dir); DockWindow.Starting = !snapshot; app.Dispatcher.BeginInvoke(() => DockWindow.Starting = false, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            app.SessionEnding += (_, _) => IconShow.Ending(ShellHost.Cfg, () => DockWindow.AllAway);
             if (!snapshot) Tray.Create();
             foreach (var st in snapshot ? stores.Take(1) : stores)
             {
