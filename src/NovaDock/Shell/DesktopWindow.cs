@@ -633,7 +633,7 @@ public class DesktopWindow : Window
             cm.Items.Add(new Separator());
             if (Cfg.VideoWall != "") A(cm, "Wyłącz tło wideo", () => { Cfg.VideoWall = ""; app.SaveConfig(); }); A(cm, "Zmień tapetę…", () => Open("ms-settings:personalization-background")); A(cm, "Ustawienia ekranu…", () => Open("ms-settings:display"));
             cm.Items.Add(new Separator());
-            A(cm, "Ustawienia pulpitu i wyspy…", app.OpenSettings); A(cm, "Wróć do zwykłego pulpitu Windows", () => { Cfg.Desktop = false; app.SaveConfig(); });
+            A(cm, "Ustawienia pulpitu i wyspy…", app.OpenSettings);
         }
         cm.PlacementTarget = canvas; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; cm.IsOpen = true;
     }

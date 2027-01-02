@@ -11,7 +11,7 @@
     <ApplicationIcon>NovaDock.ico</ApplicationIcon>
     <RootNamespace>NovaDock</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.4.2</Version>
+    <Version>1.4.3</Version>
     <InvariantGlobalization>false</InvariantGlobalization>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ServerGarbageCollection>false</ServerGarbageCollection>

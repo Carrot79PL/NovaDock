@@ -102,64 +102,38 @@ public partial class DockWindow
         if (!string.IsNullOrWhiteSpace(Cfg.FontFamily)) cm.FontFamily = new FontFamily(Cfg.FontFamily);
     }
 
-    /// <summary>Blur-behind on the menu's popup window, clipped to the rounded panel so nothing shows outside it.</summary>
+    /// <summary>
+    /// Blur behind one menu. The blur of Windows cannot be cut to the shape of the menu, only rounded by Windows with the corners of a window (8), and a menu is rounder (13):
+    /// so it lies on a pane of its own under the menu, smaller by as much as its corners need to stay inside. That is 2 pixels, under the border line.
+    /// </summary>
     static void GlassPopup(Control owner, string panelName)
     {
         try
         {
-            owner.ApplyTemplate();
-            if (owner.Template.FindName(panelName, owner) is not FrameworkElement panel) return;
-            panel.UpdateLayout();
-            if (PresentationSource.FromVisual(panel) is not HwndSource src) return;
-            // the popup may still resize or re-lay out after opening (late templates, DPI, re-open): keep the clip in step
-            if (panel.Tag is not "clip")
-            {
-                panel.Tag = "clip";
-                panel.SizeChanged += (_, _) => Clip(panel);
-           }
-            // clip and blur only once WPF has painted the popup: touching the region of a layered window
-            // before its first paint can leave it blank or with square blurred corners
-            panel.Dispatcher.BeginInvoke(() =>
-            {
-                Clip(panel);
-                var accent = new AccentPolicy { AccentState = 3 }; // blur behind
-                int size = Marshal.SizeOf<AccentPolicy>();
-                var ptr = Marshal.AllocHGlobal(size);
-                try
-                {
-                    Marshal.StructureToPtr(accent, ptr, false);
-                    var data = new WindowCompositionAttributeData { Attribute = 19, Data = ptr, SizeOfData = size };
-                    SetWindowCompositionAttribute(src.Handle, ref data);
-                }
-                finally { Marshal.FreeHGlobal(ptr); }
-            }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            owner.ApplyTemplate(); if (owner.Template.FindName(panelName, owner) is not FrameworkElement panel) return; panel.UpdateLayout();
+            if (panel.Tag is MenuGlass || PresentationSource.FromVisual(panel) is not HwndSource src) return; double radius = menuRadius;
+            panel.Dispatcher.BeginInvoke(() => { if (panel.IsVisible && panel.Tag is not MenuGlass) panel.Tag = new MenuGlass(panel, src, radius); }, System.Windows.Threading.DispatcherPriority.ContextIdle); // once the menu itself is painted
         }
         catch { }
     }
 
-    static void Clip(FrameworkElement panel)
+    sealed class MenuGlass
     {
-        try
+        readonly FrameworkElement panel; readonly HwndSource src; readonly double radius; GlassBackdrop glass;
+        public MenuGlass(FrameworkElement p, HwndSource s, double r)
         {
-            if (PresentationSource.FromVisual(panel) is not HwndSource src || panel.ActualWidth < 1 || !panel.IsVisible) return;
-            var h = src.Handle;
-            if (Environment.GetCommandLineArgs().Contains("--debug-menu"))
-                System.IO.File.AppendAllText(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaDock", "error.log"),
-                    $"{DateTime.Now:s} menu popup exstyle={GetWindowLong(h, -20):X} transparent={src.CompositionTarget.BackgroundColor} \n");
-            double s = src.CompositionTarget.TransformToDevice.M11;
-            var origin = panel.TransformToAncestor(src.RootVisual).Transform(new Point(0, 0));
-            int x = (int)Math.Round(origin.X * s), y = (int)Math.Round(origin.Y * s);
-            int w = (int)Math.Round(panel.ActualWidth * s), hh = (int)Math.Round(panel.ActualHeight * s), d = (int)Math.Round(menuRadius * 2 * s);
-            int rr = SetWindowRgn(h, CreateRoundRectRgn(x, y, x + w + 1, y + hh + 1, d, d), true);
-            if (Environment.GetCommandLineArgs().Contains("--debug-menu"))
-                System.IO.File.AppendAllText(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NovaDock", "error.log"), $"{DateTime.Now:s} rgn {x},{y},{w},{hh} d={d} result={rr} win={(src.RootVisual is FrameworkElement fr ? fr.ActualWidth * s : 0)}\n");
+            panel = p; src = s; radius = r; glass = new GlassBackdrop { Below = s.Handle, SystemCorners = true, Title = "NovaDock – szkło" }; glass.Show(); glass.SetKind(false); Place();
+            panel.SizeChanged += Sized; panel.IsVisibleChanged += Shown; src.AddHook(Hook);
         }
-        catch { }
+        void Sized(object o, SizeChangedEventArgs e) => Place(); void Shown(object o, DependencyPropertyChangedEventArgs e) { if (!panel.IsVisible) End(); }
+        IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x47) { if (IsWindowVisible(h)) Place(); else End(); } else if (m == 2) End(); return IntPtr.Zero; } // moved or sized; destroyed
+        void Place()
+        {
+            if (glass == null || !panel.IsVisible || panel.ActualWidth < 1 || src.IsDisposed || !GetWindowRect(src.Handle, out var r)) return; double s = src.CompositionTarget.TransformToDevice.M11, corner = 8 * s, big = radius * s;
+            var o = panel.TransformToAncestor(src.RootVisual).Transform(new Point(0, 0)); double i = Math.Round(Math.Max(0, big - corner) * (1 - Math.Sqrt(0.5)));
+            glass.Place(new Rect(r.left + o.X * s + i, r.top + o.Y * s + i, Math.Max(2, panel.ActualWidth * s - 2 * i), Math.Max(2, panel.ActualHeight * s - 2 * i)), radius < 4 ? 0 : corner);
+        }
+        void End() { if (glass == null) return; var g = glass; glass = null; panel.Tag = null; panel.SizeChanged -= Sized; panel.IsVisibleChanged -= Shown; if (!src.IsDisposed) src.RemoveHook(Hook); g.Dispatcher.BeginInvoke(g.Dispose); g.Hide(); }
     }
-
-    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int AccentState, AccentFlags, GradientColor, AnimationId; }
-    [StructLayout(LayoutKind.Sequential)] struct WindowCompositionAttributeData { public int Attribute; public IntPtr Data; public int SizeOfData; }
-    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr h, ref WindowCompositionAttributeData d);
-    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
     [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
 }

@@ -285,7 +285,7 @@ sealed class ExplorerGlass : IDisposable
         if (panes.ContainsKey(h)) { Follow(h); return; }
         SN.SetWindowLong(h, SN.GWL_EXSTYLE, SN.GetWindowLong(h, SN.GWL_EXSTYLE) | SN.WS_EX_LAYERED);
         SN.SetLayeredWindowAttributes(h, 0, alpha, 2);
-        var g = new GlassBackdrop { Topmost = false, Below = h, Title = "NovaDock – szkło" };
+        var g = new GlassBackdrop { Topmost = false, Below = h, SystemCorners = true, Title = "NovaDock – szkło" };
         g.Show(); g.SetKind(false); panes[h] = g; Follow(h);
     }
 

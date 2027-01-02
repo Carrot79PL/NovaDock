@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace NovaDock;
@@ -121,4 +122,19 @@ static partial class ShellTest
         foreach (var w in new[] { a, b, c, d }) w.Close();
     }
 
+    /// <summary>The corners of the menus, dark and light, with a submenu, over a loud pattern; nothing of their glass may stay behind.</summary>
+    static async Task Menus()
+    {
+        var back = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Left = 300, Top = 250, Width = 760, Height = 420 }; var dr = new DrawingGroup(); using (var dc = dr.Open()) for (int i = 0; i < 40; i++) dc.DrawRectangle(i % 2 == 0 ? Brushes.OrangeRed : Brushes.White, null, new Rect(i * 20, 0, 20, 420)); back.Background = new DrawingBrush(dr) { Stretch = Stretch.Fill }; back.Show(); await Task.Delay(500);
+        int Panes() => Application.Current.Windows.OfType<GlassBackdrop>().Count(w => w.IsVisible);
+        foreach (bool dark in new[] { true, false })
+        {
+            var cm = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint, HorizontalOffset = 350, VerticalOffset = 290, StaysOpen = true }; DockWindow.StyleMenu(cm, DockConfig.LiquidGlass(dark)); MenuItem sub = null;
+            foreach (var n in new[] { "Otwórz", "Otwórz w nowym oknie", "Sortuj według", "Właściwości" }) { var m = new MenuItem { Header = n }; if (n.StartsWith("Sortuj")) { sub = m; foreach (var x in new[] { "Nazwa", "Data", "Rodzaj" }) m.Items.Add(new MenuItem { Header = x }); } cm.Items.Add(m); }
+            cm.IsOpen = true; await Task.Delay(700); sub.IsSubmenuOpen = true; await Task.Delay(700); int open = Panes(); double k = SN.Dpi;
+            using (var b = new System.Drawing.Bitmap((int)(760 * k), (int)(420 * k))) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen((int)(300 * k), (int)(250 * k), 0, 0, b.Size); b.Save(Path.Combine(dir, dark ? "menu-dark.png" : "menu-light.png")); }
+            sub.IsSubmenuOpen = false; await Task.Delay(300); int one = Panes(); sub.IsSubmenuOpen = true; await Task.Delay(400); int again = Panes(); cm.IsOpen = false; await Task.Delay(400); Want(open == 2 && one == 1 && again == 2 && Panes() == 0, $"panes of glass: with submenu {open}, without {one}, again {again}, closed {Panes()}");
+        }
+        back.Close();
+    }
 }
