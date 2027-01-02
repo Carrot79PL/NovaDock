@@ -29,6 +29,7 @@ Wymagania: Windows 10/11 x64 i [.NET 10 Desktop Runtime](https://dotnet.microsof
 - **Tryb gry**: dock chowa się przy grach pełnoekranowych.
 - **Skróty** Ctrl+Alt+1…9/0 uruchamiają ikony z docka.
 - **Otwarte programy** bez własnej ikony pokazują się na końcu docka, obok nich przycisk Start.
+- **Własne menu Start** ze szkła: wyrasta z ikony w docku i do niej wraca, ma wyszukiwarkę i listę programów. Otwiera je też sam klawisz Windows; skróty typu Win+E działają jak w Windows.
 - **Lekki**: ok. 1% CPU w spoczynku.
 - **Druga kopia ustawień** w wybranym folderze lub w OneDrive.
 
@@ -39,7 +40,7 @@ Wszystko jest domyślnie wyłączone. Włącza się to w Ustawieniach, na stroni
 - **Wyspa** u góry ekranu: w spoczynku niewidoczna, wysuwa się tylko przy zdarzeniu (powiadomienie Windows, start utworu, głośność, zakończone pobieranie, podłączony lub rozładowany pad, koniec minutnika). W grach pełnoekranowych się nie pokazuje.
 - **Animowany pulpit** z prawdziwymi plikami z pulpitu Windows: foldery, archiwa, kosz i dokumenty w stylu macOS Tahoe otwierają się pod kursorem, programy i skróty są kafelkami macOS. Do tego sprężyste przeciąganie i stosy według rodzaju.
 - **Okna programów jak w macOS**: ten sam pasek z kolorowymi przyciskami zawsze po lewej. Programy, które mają w pasku karty lub wyszukiwarkę (przeglądarki), dostają go nad oknem w swoim kolorze. Działa z zewnątrz, niczego nie wstrzykuje do programów i omija gry. Okna uruchomione jako administrator zostają bez zmian.
-- **Nova Files**: przezroczyste okno plików w stylu macOS: pływający pasek boczny, strona startowa z widżetami, niebieskie foldery, karty, wyszukiwanie, panel informacji, szybki podgląd (spacja) i zwykłe menu Windows. W folderach ze zdjęciami suwak zmienia wielkość miniatur, obraz lub film można jednym kliknięciem ustawić jako tło pulpitu, a pliki ukryte pokazuje Ctrl+H.
+- **Nova Files**: przezroczyste okno plików w stylu macOS: pływający pasek boczny, strona startowa z widżetami, niebieskie foldery, karty, wyszukiwanie, panel informacji, szybki podgląd (spacja) i zwykłe menu Windows. Suwak zmienia wielkość ikon w każdym folderze (najmniejsza to lista ze szczegółami), a folder ją zapamiętuje. Obraz lub film można jednym kliknięciem ustawić jako tło pulpitu, a pliki ukryte pokazuje Ctrl+H.
 - **Górna belka**: nazwa programu, jednokolorowe ikony zasobnika, sieć, Bluetooth, głośność oraz data i godzina z sekundami. Pasek zadań Windows może być wtedy ukryty.
 - **Animacje okien**: okna wyrastają z docka, przy minimalizacji spływają do niego jak w macOS („dżin”), a przy zamykaniu gasną. Ruch rysuje karta graficzna z pełną częstotliwością monitora. Gry są pomijane.
 - **Szkło w zwykłych oknach**: programy ze standardowym paskiem tytułu stają się lekko przezroczyste, z rozmytym tłem pod spodem. Programy wideo, 3D, gry i okna administratora zostają bez zmian.
@@ -70,6 +71,8 @@ Ikony pogody (dzień i noc):
 ```powershell
 dotnet build src/NovaDock/NovaDock.csproj -c Release
 ```
+
+Ekran startowy to osobny mały program w C++: `src/NovaDock/Start/build.cmd` tworzy `NovaStart.exe` (potrzebne narzędzia C++ z Visual Studio).
 
 Instalator: opublikuj NovaDock do folderu, spakuj go jako `src/NovaDockSetup/payload.zip` i opublikuj instalator:
 
